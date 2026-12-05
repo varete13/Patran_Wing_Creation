@@ -1,0 +1,890 @@
+{
+  "wing_const": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 20,
+    "point_spacing": "uniform",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_var": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": null,
+    "airfoil_distribution": {
+      "0": "6415",
+      "17.5": "4412",
+      "35.0": "2409"
+    },
+    "n_skin_points": 20,
+    "point_spacing": "uniform",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_optimized": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "uniform",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_cosine": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_hollow": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": [
+      0.08,
+      0.1,
+      0.06
+    ],
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_hollow_var": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": {
+      "0": [
+        0.1,
+        0.12,
+        0.08
+      ],
+      "35.0": [
+        0.05,
+        0.05,
+        0.05
+      ]
+    },
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_combined": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": null,
+    "airfoil_distribution": {
+      "0": "6415",
+      "17.5": "4412",
+      "35.0": "2409"
+    },
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": {
+      "0": [
+        0.2,
+        0.15,
+        0.1
+      ],
+      "17.5": [
+        0.1,
+        0.08,
+        0.05
+      ],
+      "35.0": [
+        0.05,
+        0.05,
+        0.05
+      ]
+    },
+    "inner_cuts": null,
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_cuts": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": [
+      [
+        2,
+        43
+      ]
+    ],
+    "cut_wall_thickness": null,
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_cuts_hollow": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": [
+      [
+        2,
+        43
+      ]
+    ],
+    "cut_wall_thickness": [
+      0.15,
+      0.12,
+      0.1
+    ],
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "wing_cuts_hollow_var": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 25,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": [
+      [
+        2,
+        43
+      ]
+    ],
+    "cut_wall_thickness": {
+      "0": [
+        0.18,
+        0.15,
+        0.12
+      ],
+      "35.0": [
+        0.08,
+        0.06,
+        0.05
+      ]
+    },
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  },
+  "megalodo": {
+    "span": 35.0,
+    "n_ribs": 10,
+    "spar_positions": [
+      0.2,
+      0.65
+    ],
+    "stringer_positions": [
+      0.05,
+      0.15714285714285714,
+      0.2642857142857143,
+      0.3714285714285714,
+      0.47857142857142854,
+      0.5857142857142857,
+      0.6928571428571428,
+      0.8
+    ],
+    "chord_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        9,
+        7,
+        2
+      ]
+    },
+    "offset_distribution": {
+      "y": [
+        0,
+        5.18,
+        35.0
+      ],
+      "values": [
+        0,
+        2.42,
+        13.06
+      ]
+    },
+    "twist_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.03490658503988659,
+        -0.06981317007977318
+      ]
+    },
+    "elevation_distribution": {
+      "y": [
+        0,
+        35.0
+      ],
+      "values": [
+        0.0,
+        3.658496214367871
+      ]
+    },
+    "airfoil": "6412",
+    "airfoil_distribution": null,
+    "n_skin_points": 50,
+    "point_spacing": "cosine",
+    "min_point_spacing": 0.005,
+    "wall_thickness": null,
+    "inner_cuts": [
+      [
+        4,
+        88
+      ]
+    ],
+    "cut_wall_thickness": {
+      "0": [
+        0.18,
+        0.15,
+        0.12
+      ],
+      "35.0": [
+        0.08,
+        0.06,
+        0.05
+      ]
+    },
+    "wall_thickness_kind": "linear",
+    "cut_wall_thickness_kind": "linear",
+    "fea_properties": null
+  }
+}
