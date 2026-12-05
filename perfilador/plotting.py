@@ -43,13 +43,13 @@ def plot_rib(
         ax.plot(xs, ys, color=colors[3], alpha=0.3, linestyle="-.", linewidth=4)
 
     # Inner cavity contours (hollow ribs)
-    if rib.inner_profiles is not None:
-        for profile in rib.inner_profiles:
-            if profile is None:
-                continue
-            inner_x, inner_y = profile
-            ax.plot(inner_x, inner_y, color=colors[2], linestyle="--", linewidth=1.5)
-            ax.fill(inner_x, inner_y, color="white", alpha=0.8)
+    # (section_inner_profiles includes the inner-cut sub-sections)
+    for profile in rib.section_inner_profiles():
+        if profile is None:
+            continue
+        inner_x, inner_y = profile
+        ax.plot(inner_x, inner_y, color=colors[2], linestyle="--", linewidth=1.5)
+        ax.fill(inner_x, inner_y, color="white", alpha=0.8)
 
     ax.set_xlabel("X [m]")
     ax.set_ylabel("Z [m]")
