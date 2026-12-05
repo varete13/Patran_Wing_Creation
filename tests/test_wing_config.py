@@ -246,3 +246,104 @@ class TestWingConfigIntegration:
         w = Wing.from_config(cfg)
         w2 = Wing.from_dict(w.to_dict())
         assert np.allclose(w.ribs[0].profile[0], w2.ribs[0].profile[0])
+
+
+# ---------------------------------------------------------------------------
+# WingConfig as single source of truth: serialisation, versioning, immutability
+# ---------------------------------------------------------------------------
+
+import dataclasses  # noqa: E402
+
+from perfilador.wing_config import SCHEMA_VERSION  # noqa: E402
+
+
+class TestWingConfigSerialisation:
+    def test_to_dict_has_schema_version(self):
+        assert _make().to_dict()["schema_version"] == SCHEMA_VERSION
+
+    def test_round_trip_equal(self):
+        cfg = _make(
+            wall_thickness={0.0: [0.1, 0.1, 0.1], _SPAN: [0.05, 0.05, 0.05]},
+            inner_cuts={0: [(2, 30)]},
+            n_skin_points=20,
+        )
+        cfg2 = WingConfig.from_dict(cfg.to_dict())
+        assert cfg2.to_dict() == cfg.to_dict()
+
+    def test_legacy_dict_without_version_loads(self):
+        d = _make().to_dict()
+        del d["schema_version"]
+        assert WingConfig.from_dict(d).span == _SPAN
+
+    def test_future_version_raises(self):
+        d = _make().to_dict()
+        d["schema_version"] = SCHEMA_VERSION + 1
+        with pytest.raises(ValueError, match="schema_version"):
+            WingConfig.from_dict(d)
+
+    def test_unknown_key_raises(self):
+        d = _make().to_dict()
+        d["n_ribz"] = 4
+        with pytest.raises(ValueError, match="n_ribz"):
+            WingConfig.from_dict(d)
+
+    def test_airfoil_code_string_accepted(self):
+        cfg = _make(airfoil="0012")
+        assert isinstance(cfg.airfoil, NACAAirfoil)
+        assert cfg.airfoil.designation == "0012"
+
+
+class TestWingConfigNormalisation:
+    def test_numpy_inputs_become_plain_floats(self):
+        cfg = _make(stringer_positions=np.linspace(0.1, 0.7, 3))
+        assert all(type(x) is float for x in cfg.stringer_positions)
+
+    def test_wall_thickness_wrong_length_raises(self):
+        with pytest.raises(ValueError, match="wall_thickness"):
+            _make(wall_thickness=[0.1, 0.1])
+
+    def test_cut_wall_thickness_dict_wrong_length_raises(self):
+        with pytest.raises(ValueError, match="cut_wall_thickness"):
+            _make(cut_wall_thickness={0.0: [0.1], _SPAN: [0.1, 0.1, 0.1]})
+
+    def test_distribution_not_covering_span_raises(self):
+        with pytest.raises(ValueError, match="cover"):
+            _make(chord_distribution=([0.0, _SPAN / 2], [4.0, 2.0]))
+
+    def test_inner_cuts_rib_out_of_range_raises(self):
+        with pytest.raises(ValueError, match="rib index"):
+            _make(inner_cuts={7: [(1, 2)]})
+
+    def test_config_is_frozen(self):
+        cfg = _make()
+        with pytest.raises(dataclasses.FrozenInstanceError):
+            cfg.span = 3.0
+
+    def test_replace_creates_validated_variant(self):
+        cfg = dataclasses.replace(_make(), n_ribs=5)
+        assert cfg.n_ribs == 5
+        with pytest.raises(ValueError):
+            dataclasses.replace(cfg, n_ribs=1)
+
+
+class TestWingSingleSource:
+    def test_wing_from_config_equals_kwargs(self):
+        w1 = Wing(_make(n_skin_points=20))
+        w2 = Wing(**{**_BASE, "n_skin_points": 20})
+        assert w1.to_dict() == w2.to_dict()
+        assert np.allclose(w1.ribs[-1].profile, w2.ribs[-1].profile)
+
+    def test_config_and_kwargs_together_raises(self):
+        with pytest.raises(TypeError):
+            Wing(_make(), span=1.0)
+
+    def test_wing_to_dict_is_config_to_dict(self):
+        w = Wing(_make(n_skin_points=20))
+        assert w.to_dict() == w.config.to_dict()
+
+    @pytest.mark.parametrize("attr", ["span", "n_ribs", "spar_positions",
+                                      "stringer_positions", "fea_properties"])
+    def test_wing_parameters_are_read_only(self, attr):
+        w = Wing(_make(n_skin_points=20))
+        with pytest.raises(AttributeError):
+            setattr(w, attr, None)
