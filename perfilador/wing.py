@@ -150,7 +150,7 @@ class Wing:
 
         # Build chordwise stations and enforce Patran min-spacing
         x_stations = self._build_x_stations(cfg.n_skin_points, cfg.point_spacing)
-        rib_ys = np.linspace(0, cfg.span, cfg.n_ribs)
+        rib_ys = np.asarray(cfg.rib_positions())
         if cfg.min_point_spacing is not None:
             min_chord = float(np.min([self.chord_at(y) for y in rib_ys]))
             x_stations = self._filter_min_spacing(

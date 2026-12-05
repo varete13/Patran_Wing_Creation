@@ -90,8 +90,12 @@ class WingConfig:
     ----------
     span : float
         Semi-span in metres (must be > 0).
-    n_ribs : int
+    n_ribs : int or None
         Number of evenly-spaced rib stations root to tip (must be >= 2).
+        Optional when *rib_stations* is given (then it must match).
+    rib_stations : list[float] or None
+        Explicit spanwise rib positions (m), strictly increasing, within
+        ``[0, span]``.  ``None`` → ``n_ribs`` evenly spaced ribs.
     spar_positions : list[float]
         Chordwise spar positions as fractions of chord, all in (0, 1),
         sorted ascending.
@@ -130,7 +134,6 @@ class WingConfig:
 
     # --- Required --------------------------------------------------------
     span:                   float
-    n_ribs:                 int
     spar_positions:         list[float]
     stringer_positions:     list[float]
     chord_distribution:     tuple[list[float], list[float]]
@@ -139,6 +142,8 @@ class WingConfig:
     elevation_distribution: tuple[list[float], list[float]]
 
     # --- Optional --------------------------------------------------------
+    n_ribs:                 int | None = None
+    rib_stations:           list[float] | None = None
     airfoil:                Airfoil | None = None
     airfoil_distribution:   dict[float, Airfoil] | None = None
     n_skin_points:          int = 100
@@ -163,6 +168,24 @@ class WingConfig:
         self._set("span", float(self.span))
         if self.span <= 0:
             raise ValueError(f"span must be > 0, got {self.span!r}")
+        if self.rib_stations is not None:
+            stations = _floats(self.rib_stations)
+            if len(stations) < 2:
+                raise ValueError("rib_stations needs at least 2 stations")
+            if any(b <= a for a, b in zip(stations, stations[1:])):
+                raise ValueError(f"rib_stations must be strictly increasing, got {stations}")
+            if stations[0] < 0.0 or stations[-1] > self.span:
+                raise ValueError(
+                    f"rib_stations must lie within [0, span={self.span}], got {stations}"
+                )
+            if self.n_ribs is not None and int(self.n_ribs) != len(stations):
+                raise ValueError(
+                    f"n_ribs={self.n_ribs} does not match len(rib_stations)={len(stations)}"
+                )
+            self._set("rib_stations", stations)
+            self._set("n_ribs", len(stations))
+        if self.n_ribs is None:
+            raise ValueError("Provide n_ribs= or rib_stations=")
         if int(self.n_ribs) != self.n_ribs:
             raise ValueError(f"n_ribs must be an integer, got {self.n_ribs!r}")
         self._set("n_ribs", int(self.n_ribs))
@@ -310,6 +333,12 @@ class WingConfig:
         """Number of chordwise sections (LE, boxes…, TE) = n_spars + 1."""
         return len(self.spar_positions) + 1
 
+    def rib_positions(self) -> list[float]:
+        """Spanwise position of every rib (explicit stations or even spacing)."""
+        if self.rib_stations is not None:
+            return list(self.rib_stations)
+        return [float(y) for y in np.linspace(0.0, self.span, self.n_ribs)]
+
     def inner_cuts_per_rib(self) -> dict[int, list[tuple[int, int]]]:
         """``inner_cuts`` expanded to ``{rib_index: pairs}`` (empty if none)."""
         if self.inner_cuts is None:
@@ -344,6 +373,8 @@ class WingConfig:
             "schema_version":         SCHEMA_VERSION,
             "span":                   self.span,
             "n_ribs":                 self.n_ribs,
+            "rib_stations":           None if self.rib_stations is None
+                                      else list(self.rib_stations),
             "spar_positions":         list(self.spar_positions),
             "stringer_positions":     list(self.stringer_positions),
             "chord_distribution":     _dist(self.chord_distribution),
