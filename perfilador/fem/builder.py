@@ -20,6 +20,8 @@ Coordinate convention (consistent with the SES exporter):
 """
 from __future__ import annotations
 
+import warnings
+
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
@@ -232,7 +234,7 @@ def _add_bay(draft: _Draft, r: Rib, r1: Rib, bay: int,
             j1 = (j + 1) % n_unique
             draft.element("CQUAD4", PID_SKIN,
                           [row_a[j], row_a[j1], row_b[j1], row_b[j]],
-                          "skin", bay=bay, span_div=d,
+                          "skin", bay=bay, span_div=d, segment=j,
                           surface="upper" if j < n_upper else "lower",
                           section=seg_section.get((j, j1)))
         # Stringers
@@ -306,5 +308,44 @@ def build_fe_model(
     b = fea.stringer_bar
     model.properties[PID_STR] = BarProperty(PID_STR, MID_STR, b.A, b.I1, b.I2, b.J, "stringer")
 
+    _apply_zones(model, fea)
+
     model.validate()
     return model
+
+
+ZONE_ID_START = 101
+_BASE_IDS = {"rib": (MID_RIB, PID_RIB), "spar": (MID_SPAR, PID_SPAR),
+             "skin": (MID_SKIN, PID_SKIN), "stringer": (MID_STR, PID_STR)}
+
+
+def _apply_zones(model: FEModel, fea: FEAProperties) -> None:
+    """Give every property zone its own PID (and MID if the material is
+    overridden), reassign the matching elements and tag them with ``zone``.
+
+    Zone *k* (0-based) uses ID ``ZONE_ID_START + k`` for both PID and MID.
+    """
+    for k, zone in enumerate(fea.zones):
+        zid = ZONE_ID_START + k
+        base_mid, base_pid = _BASE_IDS[zone.component]
+        o = zone.overrides()
+        mid = base_mid
+        if zone.overrides_material:
+            m = model.materials[base_mid]
+            model.materials[zid] = Material(
+                zid, o.get("E", m.E), o.get("nu", m.nu), o.get("rho", m.rho), None, zone.name)
+            mid = zid
+        p = model.properties[base_pid]
+        if isinstance(p, BarProperty):
+            model.properties[zid] = BarProperty(
+                zid, mid, o.get("A", p.A), o.get("I1", p.I1), o.get("I2", p.I2),
+                o.get("J", p.J), zone.name)
+        else:
+            model.properties[zid] = ShellProperty(zid, mid, o.get("t", p.t), zone.name)
+
+        hits = [e for e in model.elements.values() if zone.matches(e.tags)]
+        if not hits:
+            warnings.warn(f"Property zone {zone.name!r} matches no element", stacklevel=3)
+        for e in hits:
+            e.pid = zid
+            e.tags["zone"] = zone.name

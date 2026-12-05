@@ -7,6 +7,10 @@ loads or property changes can be mapped back to the structure::
 
     model.select(component="skin", bay=0)          # skin panels of bay 0
     model.select(component="rib", rib=3, section="Box")
+    model.select(component="skin", bay={"max": 2}, section=["LE", "Box"])
+
+Selector values: scalar (equality), list (any of), ``{"min", "max"}``
+(inclusive range) or a callable (see :func:`perfilador.zones.match_value`).
 """
 from __future__ import annotations
 
@@ -15,6 +19,8 @@ from dataclasses import dataclass, field
 from typing import Any, Iterator
 
 import numpy as np
+
+from ..zones import match_tags, match_value
 
 
 @dataclass
@@ -93,16 +99,16 @@ class FEModel:
 
     @staticmethod
     def _match(tags: dict, criteria: dict) -> bool:
-        return all(tags.get(k) == v for k, v in criteria.items())
+        return match_tags(tags, criteria)
 
     def select(self, **criteria) -> list[Element]:
         """Elements whose tags match every ``key=value`` in *criteria*
         (``type`` and ``pid`` are matched against the element fields)."""
         out = []
         for e in self.elements.values():
-            if "type" in criteria and e.type != criteria["type"]:
+            if "type" in criteria and not match_value(e.type, criteria["type"]):
                 continue
-            if "pid" in criteria and e.pid != criteria["pid"]:
+            if "pid" in criteria and not match_value(e.pid, criteria["pid"]):
                 continue
             tag_criteria = {k: v for k, v in criteria.items() if k not in ("type", "pid")}
             if self._match(e.tags, tag_criteria):

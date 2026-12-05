@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 
+from .zones import PropertyZone, check_zone_names
+
 
 @dataclass
 class MatProps:
@@ -67,6 +69,11 @@ class FEAProperties:
         Material for stringer beam elements (CBAR).
     stringer_bar : BarProps
         Cross-section geometry for stringer PBAR.
+    zones : list[PropertyZone]
+        Sub-groups of the components with overridden properties (see
+        :mod:`perfilador.zones`).  Each zone gets its own PID (and MID if it
+        overrides the material) in the BDF and its own Patran group in the
+        SES.  Dicts are converted to :class:`PropertyZone`.
     """
 
     rib:          MatProps = field(default_factory=MatProps)
@@ -74,6 +81,12 @@ class FEAProperties:
     skin:         MatProps = field(default_factory=MatProps)
     stringer:     MatProps = field(default_factory=MatProps)
     stringer_bar: BarProps = field(default_factory=BarProps)
+    zones:        list[PropertyZone] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        self.zones = [z if isinstance(z, PropertyZone) else PropertyZone.from_dict(z)
+                      for z in self.zones]
+        check_zone_names(self.zones)
 
     # ------------------------------------------------------------------
     # Serialisation helpers
@@ -81,13 +94,16 @@ class FEAProperties:
 
     def to_dict(self) -> dict:
         """Return a JSON-serialisable dict."""
-        return {
+        d = {
             "rib":          asdict(self.rib),
             "spar":         asdict(self.spar),
             "skin":         asdict(self.skin),
             "stringer":     asdict(self.stringer),
             "stringer_bar": asdict(self.stringer_bar),
         }
+        if self.zones:
+            d["zones"] = [z.to_dict() for z in self.zones]
+        return d
 
     @classmethod
     def from_dict(cls, d: dict) -> "FEAProperties":
@@ -98,4 +114,5 @@ class FEAProperties:
             skin=MatProps(**d["skin"]),
             stringer=MatProps(**d["stringer"]),
             stringer_bar=BarProps(**d["stringer_bar"]),
+            zones=[PropertyZone.from_dict(z) for z in d.get("zones", [])],
         )

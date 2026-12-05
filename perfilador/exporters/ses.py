@@ -27,6 +27,8 @@ GROUP_RIBS = "Secciones_Ala"
 GROUP_SPARS = "Tramos_Largueros"
 GROUP_STRINGERS = "Tramos_Largerillos"
 GROUP_SKINS = "Secciones_Piel"
+# Prefix of the Patran group created for each property zone
+GROUP_ZONE_PREFIX = "Zona_"
 
 
 def _local_ids_to_pwl_str(local_indices: list[int], point_start: int) -> str:
@@ -261,3 +263,67 @@ def save_ses(wing: Wing, filename: str | None = None) -> None:
                     f'ga_group_entity_add( "{GROUP_SKINS}",'
                     f'"Surface {surf_id:.0f}")\n'
                 )
+
+        # --- Property-zone sub-groups ---
+        for line in _zone_group_commands(wing):
+            f.write(line)
+
+
+def zone_entities(wing: Wing) -> list[tuple[str, dict]]:
+    """Every SES entity with the tags property zones select on.
+
+    Returns ``(entity, tags)`` pairs such as
+    ``("Surface 1011", {"component": "rib", "rib": 0, "section": "LE", "sub": 0})``.
+    Tags and indices match those of :func:`perfilador.fem.build_fe_model`.
+    """
+    from ..fem.builder import _skin_segment_sections
+
+    s = wing.id_scheme
+    out: list[tuple[str, dict]] = []
+    for i, rib in enumerate(wing.ribs):
+        k = 0
+        for section, loops in rib.section_loops().items():
+            for sub in range(len(loops)):
+                k += 1
+                out.append((f"Surface {rib.ids.surface_base + k}",
+                            {"component": "rib", "rib": i, "section": section, "sub": sub}))
+    for bay, (r, _) in enumerate(pairwise(wing.ribs)):
+        for k, pt in enumerate(r.stringer_ids):
+            out.append((f"Line {pt - s.point_base + s.line_base}",
+                        {"component": "stringer", "bay": bay, "stringer": k}))
+        for k in range(len(wing.spar_positions)):
+            sid = s.surface_spar_base + r.ids.rib_index * s.surface_spar_stride + k
+            out.append((f"Surface {sid}", {"component": "spar", "bay": bay, "spar": k}))
+        seg_section = _skin_segment_sections(r)
+        n_unique = 2 * r.n_skin_points - 2
+        for j in range(n_unique):
+            sid = s.surface_skin_base + r.ids.rib_index * s.surface_skin_stride + j
+            out.append((f"Surface {sid}", {
+                "component": "skin", "bay": bay, "segment": j,
+                "surface": "upper" if j < r.n_skin_points - 1 else "lower",
+                "section": seg_section.get((j, (j + 1) % n_unique)),
+            }))
+    return out
+
+
+def _zone_group_commands(wing: Wing) -> list[str]:
+    """One Patran group per property zone, holding the entities whose
+    final (last matching) zone it is."""
+    from ..zones import resolve_zone
+
+    fea = wing.fea_properties
+    zones = fea.zones if fea is not None else []
+    if not zones:
+        return []
+    members: dict[str, list[str]] = {z.name: [] for z in zones}
+    for entity, tags in zone_entities(wing):
+        z = resolve_zone(zones, tags)
+        if z is not None:
+            members[z.name].append(entity)
+    cmds = ["#Property zones\n"]
+    for z in zones:
+        group = f"{GROUP_ZONE_PREFIX}{z.name}"
+        cmds.append(f'ga_group_create( "{group}" )\n')
+        for entity in members[z.name]:
+            cmds.append(f'ga_group_entity_add( "{group}", "{entity}" )\n')
+    return cmds

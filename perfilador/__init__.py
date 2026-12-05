@@ -10,6 +10,7 @@ from .airfoil import (
 )
 from .exporters import save_bdf, save_ses, write_bdf
 from .fea_props import BarProps, FEAProperties, MatProps
+from .zones import PropertyZone
 from .fem import FEModel, build_fe_model
 from .geometry import extract_sections, hollow_rib_sections, offset_polygon
 from .plotting import plot_3d_view, plot_rib, plot_rib_annotations, plot_side_view
@@ -29,6 +30,7 @@ __all__ = [
     "EntitySummary",
     "Rib",
     "FEAProperties",
+    "PropertyZone",
     "MatProps",
     "BarProps",
     "save_bdf",
