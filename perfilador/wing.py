@@ -550,7 +550,14 @@ class Wing:
         n_spars = len(spar_positions)
         loops = rib.section_loops(cuts=False)
         sec_names = list(loops)
-        sec_indices = [ls[0] for ls in loops.values()]
+        # Adjacent loops share the spar points; a spar point belongs to the
+        # section on its LE side (first loop that lists it), as in
+        # Rib._apply_cuts, so show it only there.
+        sec_indices, seen = [], set()
+        for ls in loops.values():
+            own = [i for i in ls[0] if i not in seen]
+            seen.update(own)
+            sec_indices.append(own)
 
         sec_colors = ["#2196F3", "#4CAF50", "#FF5722", "#9C27B0", "#FF9800"]
 
