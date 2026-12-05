@@ -1,6 +1,13 @@
 """Wing profiler for Nastran/Patran FEA."""
 
-from .airfoil import NACAAirfoil
+from .airfoil import (
+    Airfoil,
+    BlendedAirfoil,
+    CoordinateAirfoil,
+    CSTAirfoil,
+    NACAAirfoil,
+    airfoil_from_spec,
+)
 from .exporters import save_bdf, save_ses, write_bdf
 from .fea_props import BarProps, FEAProperties, MatProps
 from .fem import FEModel, build_fe_model
@@ -11,7 +18,12 @@ from .wing import EntitySummary, Wing
 from .wing_config import WingConfig
 
 __all__ = [
+    "Airfoil",
     "NACAAirfoil",
+    "CoordinateAirfoil",
+    "CSTAirfoil",
+    "BlendedAirfoil",
+    "airfoil_from_spec",
     "Wing",
     "WingConfig",
     "EntitySummary",
