@@ -42,7 +42,7 @@ def main() -> None:
     wing_cuts            = load("wing_cuts")
     wing_cuts_hollow     = load("wing_cuts_hollow")
     wing_cuts_hollow_var = load("wing_cuts_hollow_var")
-    megalodo             = load("megalodo")
+    wing_cuts_hollow_var_fine = load("wing_cuts_hollow_var_fine")
 
     # ------------------------------------------------------------------
     # Side views — constant vs variable profile
@@ -164,7 +164,7 @@ def main() -> None:
     save_ses(wing_cuts,            "wing_inner_cuts.ses.01")
     save_ses(wing_cuts_hollow,     "wing_inner_cuts_hollow.ses.01")
     save_ses(wing_cuts_hollow_var, "wing_inner_cuts_hollow_var.ses.01")
-    save_ses(megalodo,             "megalodo.ses.01")
+    save_ses(wing_cuts_hollow_var_fine, "wing_inner_cuts_hollow_var_fine.ses.01")
 
     # ------------------------------------------------------------------
     # Export BDF (save_bdf returns the tagged FEModel)

@@ -145,7 +145,7 @@ def test_missing_fea_raises():
 # Inner cuts: SES / BDF parity
 # ---------------------------------------------------------------------------
 
-_CUT_DEMOS = ["wing_cuts", "wing_cuts_hollow", "wing_cuts_hollow_var", "megalodo"]
+_CUT_DEMOS = ["wing_cuts", "wing_cuts_hollow", "wing_cuts_hollow_var", "wing_cuts_hollow_var_fine"]
 
 
 @pytest.fixture(scope="module", params=_CUT_DEMOS)

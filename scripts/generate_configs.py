@@ -163,7 +163,7 @@ configs: dict[str, Wing] = {
     # Same as wing_cuts_hollow_var, but with a finer skin resolution.
     # Cut pair rescaled for n_skin_points=50 (LE section boundaries shift
     # with resolution; (2, 43) was only valid for n_skin_points=25).
-    "megalodo": Wing(
+    "wing_cuts_hollow_var_fine": Wing(
         airfoil=NACAAirfoil("6412"),
         n_skin_points=50,
         point_spacing="cosine",

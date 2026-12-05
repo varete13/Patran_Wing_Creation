@@ -9,7 +9,7 @@ import pytest
 
 from perfilador import Wing, extract_sections, save_ses
 
-DEMOS = ["wing_const", "wing_hollow", "wing_cuts", "wing_cuts_hollow", "megalodo"]
+DEMOS = ["wing_const", "wing_hollow", "wing_cuts", "wing_cuts_hollow", "wing_cuts_hollow_var_fine"]
 
 
 @pytest.fixture(scope="module", params=DEMOS)

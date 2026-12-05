@@ -808,7 +808,7 @@
     "cut_wall_thickness_kind": "linear",
     "fea_properties": null
   },
-  "megalodo": {
+  "wing_cuts_hollow_var_fine": {
     "schema_version": 1,
     "span": 35.0,
     "n_ribs": 10,
