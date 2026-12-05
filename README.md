@@ -3,6 +3,13 @@
 Parametric NACA 4-digit wing geometry generator for Nastran/Patran FEA.
 Generates rib profiles, spar and stringer geometry, and exports to **Patran SES session files** (`.ses`) or **Nastran BDF** (`.bdf`).
 
+<p align="center">
+  <img src="docs/img/wing_fem.png" alt="FE model of a tapered wing with hollow ribs, spars, lower skin and stringers" width="80%">
+</p>
+<p align="center">
+  <img src="docs/img/wing_orbit.gif" alt="Rotating view of the wing FE model" width="45%">
+</p>
+
 ---
 
 ## Features
@@ -52,7 +59,9 @@ Patran_Wing_Creation/
 ├── scripts/
 │   ├── generate_configs.py        # (Re)build configs/wing_demos.json
 │   ├── run_ses_in_patran.py       # Play a .ses.01 in a running Patran (GUI)
+│   ├── generate_readme_figures.py # Rebuild the figures in docs/img/
 │   └── generate_*_diagram.py      # Mesh proposal figures
+├── docs/img/                      # README figures (generated)
 ├── legacy/                        # Original monolithic script and prototypes
 └── tests/                         # pytest suite
 ```
@@ -61,22 +70,17 @@ Patran_Wing_Creation/
 
 ## Architecture
 
-```
- WingConfig  (validated, frozen, JSON + schema_version)
-     │
-     ▼
- Wing ──► Rib × n_ribs        profile, spar/stringer snapping, cavities, cuts
-               │
-               ▼
-     Rib.section_loops()      single definition of the rib faces
-               │              (LE / Box… / TE or inner-cut sub-sections)
-       ┌───────┴─────────┐
-       ▼                 ▼
-   save_ses          build_fe_model ──► FEModel (tagged nodes/elements)
- (Patran geometry)                          │
-                                            ▼
-                                     write_bdf / save_bdf
-                                     (Nastran BDF)
+```mermaid
+flowchart TD
+    CFG["WingConfig<br/><i>validated, frozen, JSON + schema_version</i>"] --> W[Wing]
+    W --> R["Rib × n_ribs<br/><i>profile, spar/stringer snapping, cavities, cuts</i>"]
+    R --> SL["Rib.section_loops()<br/><i>single definition of the rib faces</i>"]
+    SL --> SES["save_ses"]
+    SL --> FEB["build_fe_model"]
+    FEB --> FEM["FEModel<br/><i>tagged nodes / elements</i>"]
+    FEM --> BDF["write_bdf / save_bdf"]
+    SES --> PAT(["Patran<br/>.ses geometry"])
+    BDF --> NAS(["Nastran<br/>.bdf mesh → SOL 101"])
 ```
 
 * **Adding a wing parameter**: add the field (validation / serialisation)
@@ -98,6 +102,7 @@ Patran_Wing_Creation/
 | `shapely` | Polygon offset for hollow ribs |
 | `pyNastran` *(dev)* | Reading BDF files back in the test suite |
 | `pytest` *(dev)* | Test suite |
+| `pyvista` *(docs)* | 3-D renders of the FE model for the README |
 
 Install (editable, with test dependencies):
 
@@ -142,35 +147,11 @@ save_ses(wing, "my_wing.ses.01")
 
 ## Wing geometry
 
-```
-  Planform  (top view — schematic, not to scale)
+![Planform and front view of the demo wing](docs/img/planform.png)
 
-       root (y = 0)                                     tip (y = b)
-       (chord = c₀)                                 (chord = c_tip)
-
-  LE   ●──────────────────────────────────────────────────●   ← LE (swept aft)
-       │╲                                              ╱  │
-       │  ─────────────────────────────────────────── │   ← front spar  (0.20 c)
-       │    ╲                                       ╱ │
-       │      ───────────────────────────────────── │   ← rear spar   (0.65 c)
-       │   │    │    │    │    │    │    │    │    │ │   ← rib stations
-  TE   ●──────────────────────────────────────────────────●   ← TE (tapered)
-```
-
-The diagonals (╲ ╱) indicate that each spar spans the full half-span but is
-shorter in the chord direction at the tip due to taper.
-
-```
-  Elevation  (side view, looking inboard → outboard)
-
-   z (elevation)
-   ↑             rib n-1 (tip)
-   │            ╱
-   │    rib 1  ╱  dihedral angle
-   │          ╱
-   ●─────────╱───────────────────────────────────────── y (span)
-   rib 0 (root)
-```
+Top: chord, sweep (LE offset) and the two spars along the semi-span, with the
+rib stations.  Bottom: rib stations seen from the front, following the
+dihedral elevation.
 
 ---
 
@@ -223,22 +204,7 @@ wing = Wing(
 Each rib is split into **three structural sections** by the spar planes.
 Each section can have an independent wall thickness:
 
-```
-  Rib cross-section  (front view, spars at 0.20 c and 0.65 c)
-
-           ●──────────────────────────────────────────────────────●
-          ╱                                                         ╲
-         ╱   ┌────────┐             ┌──────────────┐   ┌────────┐   ╲
-        ●    │        │             │              │   │        │    ●
-        │    │  void  │             │     void     │   │  void  │    │
-        ●    │        │             │              │   │        │    ●
-         ╲   └────────┘             └──────────────┘   └────────┘   ╱
-          ╲                                                         ╱
-           ●──────────────────────────────────────────────────────●
-           │        │                             │               │
-          LE      0.20 c                        0.65 c           TE
-           │← LE section →│←────── spar box ─────→│← TE section →│
-```
+![Root rib: hollow sections (top) and hollow inner-cut sub-sections (bottom)](docs/img/rib_section.png)
 
 `wall_thickness=[t_LE, t_box, t_TE]` sets the wall thickness (m) for each
 section. Setting a section's thickness to `None` or omitting a value leaves
@@ -263,6 +229,8 @@ wing = Wing(..., wall_thickness={
 
 Subdivide any section with additional profile curves.
 The `inner_cuts` parameter takes **local profile indices** (0-based):
+
+![Section map: local profile indices coloured by section](docs/img/section_map.png)
 
 ```
   Profile index convention  (N = n_skin_points, total grid points = 2N-2)
@@ -346,6 +314,8 @@ model = save_bdf(wing, "output.bdf", FEAProperties(), # Nastran BDF (mesh)
 model = build_fe_model(wing, FEAProperties(), n_rib_layers=2, n_span_div=2)
 write_bdf(model, "output.bdf")
 ```
+
+![Close-up of the FE mesh at the wing root](docs/img/wing_fem_root.png)
 
 Every node and element of the `FEModel` carries semantic tags, so loads,
 property changes or results can be mapped back to the structure:
@@ -464,6 +434,9 @@ No extra dependencies — uses only Python's standard `json` and `pathlib`.
 python scripts/generate_configs.py   # refresh configs/wing_demos.json
 python main.py                       # plots + SES/BDF exports
 python -m pytest                     # test suite
+
+pip install -e .[docs]
+python scripts/generate_readme_figures.py   # rebuild docs/img/ (xvfb-run -a … when headless)
 ```
 
 `main.py` loads the demo wings (constant profile, variable profile, cosine spacing, hollow ribs, inner cuts, combined) from `configs/wing_demos.json` and exports a `.ses.01` file for each, plus a BDF example.
