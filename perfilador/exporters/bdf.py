@@ -307,40 +307,18 @@ def _anchor_resample(
 
 def _section_gids_and_coords(
     rib: Rib,
+    cuts: bool = False,
 ) -> list[tuple[list[int], np.ndarray]]:
-    """Return outer-ring GIDs and coordinates per section."""
-    profile_x, profile_y = rib.profile
-    n_sp = rib.n_skin_points
-    n_spars = len(rib.spar_positions)
+    """Return outer-ring GIDs and coordinates for every rib-face loop
+    (see :meth:`Rib.section_loops`), flattened LE → TE."""
+    px, py = rib.unique_profile()
     ps = rib.ids.point_start
-
-    upper_idx = [rib.spar_ids[i] - ps for i in range(n_spars)]
-    lower_idx = list(reversed(
-        [rib.spar_ids[n_spars + i] - ps for i in range(n_spars)]
-    ))
-
-    upper_bounds = [0] + upper_idx + [n_sp - 1]
-    lower_bounds = [len(profile_x) - 2] + lower_idx + [n_sp]
-
     result: list[tuple[list[int], np.ndarray]] = []
-    for s in range(n_spars + 1):
-        u_start = upper_bounds[s]
-        u_end   = upper_bounds[s + 1]
-        l_from  = lower_bounds[s + 1]
-        l_to    = lower_bounds[s]
-
-        gids = (
-            [ps + i for i in range(u_start, u_end + 1)]
-            + [ps + i for i in range(l_from, l_to + 1)]
-        )
-        coords = np.column_stack([
-            np.concatenate([profile_x[u_start:u_end + 1],
-                            profile_x[l_from:l_to + 1]]),
-            np.concatenate([profile_y[u_start:u_end + 1],
-                            profile_y[l_from:l_to + 1]]),
-        ])
-        result.append((gids, coords))
-
+    for loops in rib.section_loops(cuts=cuts).values():
+        for loop in loops:
+            gids = [ps + i for i in loop]
+            coords = np.column_stack([px[loop], py[loop]])
+            result.append((gids, coords))
     return result
 
 
@@ -367,8 +345,7 @@ def _add_rib_face(
 ) -> None:
     """Add concentric-ring CQUAD4 face mesh for *rib*."""
     y = rib.span_position
-    n_secs = len(rib.spar_positions) + 1
-    inner_profs = rib.inner_profiles or ([None] * n_secs)
+    inner_profs = rib.section_inner_profiles(cuts=False)
 
     for sec_idx, (outer_gids, outer_coords) in enumerate(
         _section_gids_and_coords(rib)

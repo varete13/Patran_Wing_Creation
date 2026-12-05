@@ -133,19 +133,8 @@ def extract_sections(rib: Rib) -> list[np.ndarray]:
     """Split a rib profile into closed section polygons at spar positions.
 
     Each section is a closed polygon (N x 2 array, first == last point)
-    bounded by the airfoil skin on top/bottom and spar webs on the sides.
-
-    The profile layout is ``upper[0..n_sp-1] + lower_reversed[0..n_sp-1]``:
-
-    * Indices ``0`` to ``n_sp - 1``: upper surface, LE → TE.
-    * Indices ``n_sp`` to ``2*n_sp - 2``: lower surface reversed, TE → LE.
-
-    ``spar_ids`` has ``2 * n_spars`` entries:
-
-    * ``spar_ids[0..n_spars-1]``: upper surface spars, ordered spar1→sparN
-      (increasing profile index, LE → TE direction).
-    * ``spar_ids[n_spars..2*n_spars-1]``: lower surface spars, ordered
-      sparN→spar1 (increasing profile index, TE → LE direction).
+    bounded by the airfoil skin on top/bottom and spar webs on the sides,
+    built from :meth:`Rib.section_loops` (standard sections, cuts ignored).
 
     Returns
     -------
@@ -153,60 +142,12 @@ def extract_sections(rib: Rib) -> list[np.ndarray]:
         One closed polygon per section, ordered from LE to TE.
         For *S* spars there are *S + 1* sections.
     """
-    profile_x, profile_y = rib.profile
-    n_sp = rib.n_skin_points
-    n_spars = len(rib.spar_positions)
-
-    # Convert spar IDs to profile-array indices
-    id_start = rib.ids.point_start
-    spar_ids = rib.spar_ids
-    # Upper spar indices: ordered spar1..sparN (LE→TE)
-    upper_idx = [spar_ids[i] - id_start for i in range(n_spars)]
-    # Lower spar indices as stored: ordered sparN..spar1 (TE→LE in profile)
-    lower_idx_raw = [spar_ids[n_spars + i] - id_start for i in range(n_spars)]
-    # Reverse to get spar1..sparN order (but in profile-array index space,
-    # spar1_lower > sparN_lower because lower surface runs TE→LE)
-    lower_idx = list(reversed(lower_idx_raw))
-    # Now lower_idx[k] is the lower-surface profile index for spar k+1,
-    # and lower_idx[0] > lower_idx[1] > ... (closer to LE = higher index).
-
+    px, py = rib.unique_profile()
     sections: list[np.ndarray] = []
-
-    # Upper boundary indices for each section: [0, spar1_u, spar2_u, ..., n_sp-1]
-    upper_bounds = [0] + upper_idx + [n_sp - 1]
-    # Lower boundary indices: [last_profile_idx, spar1_l, spar2_l, ..., n_sp]
-    # lower surface goes TE→LE, so index n_sp is TE end, and last index is LE end.
-    # spar closer to LE has HIGHER index.  We want bounds in section order
-    # (LE→TE), so for lower: [spar1_l (high idx), spar2_l, ..., n_sp (TE start)]
-    lower_bounds = lower_idx + [n_sp]
-    # Add the LE end of the lower surface as the start for the LE section
-    last_lower_idx = len(profile_x) - 1
-    lower_bounds = [last_lower_idx] + lower_bounds
-
-    for sec_idx in range(n_spars + 1):
-        # Upper surface: left→right (increasing profile index)
-        u_start = upper_bounds[sec_idx]
-        u_end = upper_bounds[sec_idx + 1]
-        seg_upper_x = profile_x[u_start: u_end + 1]
-        seg_upper_y = profile_y[u_start: u_end + 1]
-
-        # Lower surface: right→left (increasing profile index = toward LE)
-        # For section k, lower goes from lower_bounds[k+1] to lower_bounds[k]
-        l_from = lower_bounds[sec_idx + 1]
-        l_to = lower_bounds[sec_idx]
-        seg_lower_x = profile_x[l_from: l_to + 1]
-        seg_lower_y = profile_y[l_from: l_to + 1]
-
-        # Build closed polygon:
-        # upper (LE→TE direction) + lower (TE→LE direction) → CCW winding
-        sec_x = np.concatenate([seg_upper_x, seg_lower_x])
-        sec_y = np.concatenate([seg_upper_y, seg_lower_y])
-        # Close
-        sec_x = np.append(sec_x, sec_x[0])
-        sec_y = np.append(sec_y, sec_y[0])
-
-        sections.append(np.column_stack([sec_x, sec_y]))
-
+    for loops in rib.section_loops(cuts=False).values():
+        for loop in loops:
+            idx = loop + loop[:1]
+            sections.append(np.column_stack([px[idx], py[idx]]))
     return sections
 
 

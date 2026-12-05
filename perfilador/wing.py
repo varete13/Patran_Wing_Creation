@@ -472,34 +472,11 @@ class Wing:
             point_spacing=point_spacing,
         )
 
-        px, py = rib.profile
-        if np.allclose(px[0], px[-1]) and np.allclose(py[0], py[-1]):
-            px, py = px[:-1], py[:-1]
-        n = len(px)
-
-        # Section boundary indices (mirrors _apply_cuts logic)
+        px, py = rib.unique_profile()
         n_spars = len(spar_positions)
-        ps = rib.ids.point_start
-        upper_idx = [sid - ps for sid in rib.spar_ids[:n_spars]]
-        lower_idx = [sid - ps for sid in rib.spar_ids[n_spars:]]
-
-        le_idx = list(range(0, upper_idx[0] + 1)) + list(range(lower_idx[-1], n))
-        box_idx = [
-            list(range(upper_idx[j], upper_idx[j + 1] + 1))
-            + list(range(lower_idx[n_spars - 2 - j], lower_idx[n_spars - 1 - j] + 1))
-            for j in range(n_spars - 1)
-        ]
-        te_idx = list(range(upper_idx[-1], lower_idx[0] + 1))
-
-        if n_spars == 1:
-            sec_names = ["LE", "TE"]
-            sec_indices = [le_idx, te_idx]
-        elif n_spars == 2:
-            sec_names = ["LE", "Box", "TE"]
-            sec_indices = [le_idx, box_idx[0], te_idx]
-        else:
-            sec_names = ["LE"] + [f"Box{k + 1}" for k in range(n_spars - 1)] + ["TE"]
-            sec_indices = [le_idx] + box_idx + [te_idx]
+        loops = rib.section_loops(cuts=False)
+        sec_names = list(loops)
+        sec_indices = [ls[0] for ls in loops.values()]
 
         sec_colors = ["#2196F3", "#4CAF50", "#FF5722", "#9C27B0", "#FF9800"]
 
