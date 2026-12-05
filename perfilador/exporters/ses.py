@@ -64,6 +64,7 @@ def _grid_cmd(gid: int, x: float, y: float, z: float) -> str:
 def _rib_geometry_commands(
     rib: Rib,
     surface_counter: int,
+    inner_stride: int | None = None,
 ) -> tuple[list[str], int]:
     """SES commands for one rib: grid points, PWL curves and trimmed surfaces.
 
@@ -71,6 +72,10 @@ def _rib_geometry_commands(
     :meth:`Rib.section_loops` (standard LE/Box/TE sections, or the inner-cut
     sub-sections), with an inner boundary when the loop has a cavity
     (:meth:`Rib.section_inner_profiles`).
+
+    *inner_stride* is the number of inner grid IDs reserved per rib.  When
+    given, a rib that needs more raises ``ValueError`` instead of writing
+    IDs that belong to the next rib.
 
     Returns the command lines and the updated surface counter.
     """
@@ -102,6 +107,14 @@ def _rib_geometry_commands(
             cmds.append(_grid_cmd(inner_id, ix[k], iy[k], z))
             inner_id += 1
         inner_ranges.append((first_inner_id, inner_id - 1))
+
+    n_inner_used = inner_id - rib.ids.inner_point_start
+    if inner_stride is not None and n_inner_used > inner_stride:
+        raise ValueError(
+            f"Rib {rib.ids.rib_index} (y={rib.span_position:.3f}m) needs "
+            f"{n_inner_used} inner grid IDs but the ID scheme reserves "
+            f"{inner_stride} per rib; they would overlap the next rib."
+        )
 
     # --- PWL curves and trimmed surface per loop ---
     cmds.append("STRING asm_create_line_pwl_created_ids[VIRTUAL]\n")
@@ -172,7 +185,9 @@ def save_ses(wing: Wing, filename: str | None = None) -> None:
             # Initialise the surface counter for this rib exactly as the
             # original: base + stride * rib_index
             surface_counter = rib.ids.surface_base
-            cmds, surface_counter = _rib_geometry_commands(rib, surface_counter)
+            cmds, surface_counter = _rib_geometry_commands(
+                rib, surface_counter, s.inner_point_stride
+            )
             for line in cmds:
                 f.write(line)
 
