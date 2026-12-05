@@ -1,16 +1,15 @@
 """Wing Profiler for Nastran/Patran FEA.
 
-Loads wing configurations from JSON files in configs/ and produces plots and
-SES exports.  Run generate_configs.py first to create or update the JSON files.
+Loads wing configurations from configs/wing_demos.json and produces plots and
+SES exports.  Run generate_configs.py first to create or update the JSON file.
 
 Usage::
 
-    python generate_configs.py   # create / refresh configs/
+    python generate_configs.py   # create / refresh configs/wing_demos.json
     python main.py               # plot and export
 """
 import numpy as np
 import matplotlib.pyplot as plt
-from pathlib import Path
 
 from perfilador import (
     NACAAirfoil,
@@ -23,12 +22,10 @@ from perfilador import (
     plot_rib,
 )
 
-CONFIGS = Path("configs")
-
 
 def load(name: str) -> Wing:
-    """Load a wing configuration from configs/<name>.json."""
-    return Wing.from_json(CONFIGS / f"{name}.json")
+    """Load a named wing from configs/wing_demos.json."""
+    return Wing.from_demos(name)
 
 
 def main() -> None:
@@ -45,6 +42,7 @@ def main() -> None:
     wing_cuts            = load("wing_cuts")
     wing_cuts_hollow     = load("wing_cuts_hollow")
     wing_cuts_hollow_var = load("wing_cuts_hollow_var")
+    megalodo             = load("megalodo")
 
     # ------------------------------------------------------------------
     # Side views — constant vs variable profile
@@ -166,8 +164,9 @@ def main() -> None:
     save_ses(wing_cuts,            "wing_inner_cuts.ses.01")
     save_ses(wing_cuts_hollow,     "wing_inner_cuts_hollow.ses.01")
     save_ses(wing_cuts_hollow_var, "wing_inner_cuts_hollow_var.ses.01")
+    save_ses(megalodo,             "megalodo.ses.01")
 
-    save_bdf(wing_combined,        "wing_combined.bdf",FEAProperties(),n_span_div=4,n_rib_layers=4)
+    save_bdf(wing_combined,        "wing_combined.bdf",FEAProperties(),n_span_div=4,n_rib_layers=2)
 
 
 

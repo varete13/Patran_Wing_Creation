@@ -7,10 +7,12 @@ from .geometry import extract_sections, hollow_rib_sections, offset_polygon
 from .plotting import plot_3d_view, plot_rib, plot_rib_annotations, plot_side_view
 from .rib import Rib
 from .wing import EntitySummary, Wing
+from .wing_config import WingConfig
 
 __all__ = [
     "NACAAirfoil",
     "Wing",
+    "WingConfig",
     "EntitySummary",
     "Rib",
     "FEAProperties",

@@ -11,6 +11,7 @@ from .airfoil import NACAAirfoil
 from .fea_props import FEAProperties
 from .id_manager import IDManager, IDScheme
 from .rib import Rib
+from .wing_config import WingConfig
 
 
 @dataclasses.dataclass
@@ -132,12 +133,28 @@ class Wing:
         cut_wall_thickness_kind: Literal["linear", "quadratic", "cubic", "previous", "next"] = "linear",
         fea_properties: FEAProperties | None = None,
     ) -> None:
-        if airfoil is None and airfoil_distribution is None:
-            raise ValueError("Provide either 'airfoil' or 'airfoil_distribution'")
-        if airfoil is not None and airfoil_distribution is not None:
-            raise ValueError(
-                "'airfoil' and 'airfoil_distribution' are mutually exclusive"
-            )
+        # Validate all parameters early — raises ValueError with a clear message
+        self.config = WingConfig(
+            span=span,
+            n_ribs=n_ribs,
+            spar_positions=list(spar_positions),
+            stringer_positions=np.asarray(stringer_positions).tolist(),
+            chord_distribution=chord_distribution,
+            offset_distribution=offset_distribution,
+            twist_distribution=twist_distribution,
+            elevation_distribution=elevation_distribution,
+            airfoil=airfoil,
+            airfoil_distribution=airfoil_distribution,
+            n_skin_points=n_skin_points,
+            point_spacing=point_spacing,
+            min_point_spacing=min_point_spacing,
+            wall_thickness=wall_thickness,
+            inner_cuts=inner_cuts,
+            cut_wall_thickness=cut_wall_thickness,
+            wall_thickness_kind=wall_thickness_kind,
+            cut_wall_thickness_kind=cut_wall_thickness_kind,
+            fea_properties=fea_properties,
+        )
 
         # ---- snapshot of original parameters for serialisation ----
         self._params: dict = {
@@ -449,6 +466,71 @@ class Wing:
         import pathlib
         with open(pathlib.Path(path), encoding="utf-8") as fh:
             return cls.from_dict(json.load(fh))
+
+    @classmethod
+    def from_demos(cls, name: str, path=None) -> "Wing":
+        """Load a named demo wing from the unified ``wing_demos.json`` file.
+
+        Parameters
+        ----------
+        name : str
+            Key within the demos file (e.g. ``"wing_const"``, ``"wing_hollow"``).
+        path : str or Path or None
+            Path to the unified demos JSON.  Defaults to
+            ``configs/wing_demos.json`` relative to the repository root.
+
+        Raises
+        ------
+        KeyError
+            If *name* is not found in the demos file.
+        """
+        import json
+        import pathlib
+        if path is None:
+            path = pathlib.Path(__file__).parent.parent / "configs" / "wing_demos.json"
+        with open(pathlib.Path(path), encoding="utf-8") as fh:
+            demos = json.load(fh)
+        if name not in demos:
+            raise KeyError(
+                f"Wing '{name}' not found in {path}. "
+                f"Available: {sorted(demos)}"
+            )
+        return cls.from_dict(demos[name])
+
+    @classmethod
+    def from_config(cls, cfg: WingConfig) -> "Wing":
+        """Create a :class:`Wing` from a validated :class:`WingConfig`.
+
+        Equivalent to ``Wing(span=cfg.span, n_ribs=cfg.n_ribs, ...)`` but
+        accepts a single structured argument with all parameters pre-validated.
+
+        Parameters
+        ----------
+        cfg : WingConfig
+            A fully constructed (and therefore already validated)
+            :class:`WingConfig` instance.
+        """
+        return cls(
+            span=cfg.span,
+            n_ribs=cfg.n_ribs,
+            spar_positions=cfg.spar_positions,
+            stringer_positions=cfg.stringer_positions,
+            chord_distribution=cfg.chord_distribution,
+            offset_distribution=cfg.offset_distribution,
+            twist_distribution=cfg.twist_distribution,
+            elevation_distribution=cfg.elevation_distribution,
+            airfoil=cfg.airfoil,
+            airfoil_distribution=cfg.airfoil_distribution,
+            n_skin_points=cfg.n_skin_points,
+            point_spacing=cfg.point_spacing,
+            min_point_spacing=cfg.min_point_spacing,
+            wall_thickness=cfg.wall_thickness,
+            inner_cuts=cfg.inner_cuts,
+            cut_wall_thickness=cfg.cut_wall_thickness,
+            wall_thickness_kind=cfg.wall_thickness_kind,
+            cut_wall_thickness_kind=cfg.cut_wall_thickness_kind,
+            fea_properties=cfg.fea_properties,
+        )
 
     def wall_thickness_at(self, y: float) -> list[float] | None:
         """Return the wall thickness per section at spanwise station *y*.
