@@ -29,6 +29,7 @@ from perfilador.exporters.bdf import (
     _anchor_resample,
     _curvature_biased_resample,
     _outer_matched_resample,
+    _f8,
     _resample_contour,
     save_bdf,
 )
@@ -812,3 +813,38 @@ class TestSaveBdfMeshQuality:
         assert degenerate == [], (
             f"{len(degenerate)} degenerate CQUAD4(s): {degenerate[:10]}"
         )
+
+
+# ===========================================================================
+# 7. Unit tests — small-field number formatting
+# ===========================================================================
+
+class TestF8:
+
+    @pytest.mark.parametrize("value", [
+        2700.0, 7e10, 0.33, 1e-8, 13.061234567, -0.0123456789,
+        123456.789, 0.003, 1.0, -2.5e-12, 1e8,
+    ])
+    def test_reals_have_decimal_point_and_fit(self, value):
+        s = _f8(value)
+        assert len(s) == 8
+        assert "." in s, f"{value!r} -> {s!r} has no decimal point"
+        assert "e" not in s.lower(), f"{value!r} -> {s!r} uses E notation"
+
+    @pytest.mark.parametrize("value", [2700.0, 7e10, 0.33, 1e-8, 13.061234567])
+    def test_reals_round_trip(self, value):
+        s = _f8(value).strip()
+        k = max(s.rfind("+"), s.rfind("-"))
+        parsed = float(s[:k] + "e" + s[k:]) if k > 0 else float(s)
+        assert parsed == pytest.approx(value, rel=1e-4)
+
+    def test_integers_stay_integers(self):
+        assert _f8(101000) == "  101000"
+        assert _f8(None) == " " * 8
+
+    def test_mat1_is_readable_by_pynastran(self, wing_solid, fea, tmp_path):
+        out = tmp_path / "mat.bdf"
+        save_bdf(wing_solid, str(out), fea)
+        model = _read_bdf(out)
+        assert model.materials[1].rho == pytest.approx(fea.rib.rho)
+        assert model.materials[1].e == pytest.approx(fea.rib.E)

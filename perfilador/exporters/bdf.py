@@ -68,25 +68,64 @@ _CORNER_BIAS = 4.0
 # BDF small-field writer (no external dependencies)
 # -------------------------------------------------------------------------
 
+def _real8(f: float) -> str:
+    """Format a real as a Nastran small-field string of at most 8 chars.
+
+    Nastran requires a decimal point in every real field (``2700`` would be
+    read as an integer and ``7e+10`` is not valid).  Two candidates are
+    built and the most accurate one that fits is returned:
+
+    * fixed point, e.g. ``13.06123`` or ``2700.``
+    * Nastran short exponent (no ``E``), e.g. ``7.+10`` or ``1.234-8``
+    """
+    if f == 0.0:
+        return "0."
+    candidates: list[str] = []
+
+    # Fixed point: as many decimals as fit in 8 characters
+    for prec in range(7, -1, -1):
+        s = f"{f:.{prec}f}"
+        if "." not in s:
+            s += "."
+        if len(s) <= 8:
+            if "." in s:
+                s = s.rstrip("0")
+            candidates.append(s)
+            break
+
+    # Short exponential: mantissa with '.', signed exponent without 'E'
+    for prec in range(6, -1, -1):
+        mant, exp = f"{f:.{prec}e}".split("e")
+        if "." not in mant:
+            mant += "."
+        else:
+            mant = mant.rstrip("0")
+        s = f"{mant}{int(exp):+d}"
+        if len(s) <= 8:
+            candidates.append(s)
+            break
+
+    def _err(s: str) -> float:
+        body = s
+        # Parse back the short exponent form ("1.23-4" → "1.23e-4")
+        k = max(body.rfind("+"), body.rfind("-"))
+        if k > 0:
+            body = body[:k] + "e" + body[k:]
+        try:
+            return abs(float(body) - f)
+        except ValueError:
+            return math.inf
+
+    return min(candidates, key=_err)
+
+
 def _f8(v) -> str:
     """Format a value into exactly 8 characters for BDF small-field format."""
     if v is None:
         return "        "
-    if isinstance(v, int):
-        return f"{v:>8d}"
-    f = float(v)
-    if f == 0.0:
-        return "      0."
-    # Try progressively fewer significant digits until it fits in 8 chars
-    for nd in range(7, 0, -1):
-        s = f"{f:.{nd}g}"
-        if len(s) <= 8:
-            return f"{s:>8}"
-    # Last resort: Nastran exponential notation (e.g. "1.234+05")
-    exp = int(math.floor(math.log10(abs(f))))
-    mant = f / 10.0 ** exp
-    s = f"{mant:.3f}{exp:+d}"
-    return f"{s:>8}"[:8]
+    if isinstance(v, (int, np.integer)):
+        return f"{int(v):>8d}"
+    return f"{_real8(float(v)):>8}"
 
 
 def _card(name: str, *fields) -> str:

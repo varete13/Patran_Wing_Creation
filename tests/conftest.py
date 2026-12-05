@@ -1,7 +1,13 @@
 """Shared pytest fixtures for the Patran Wing Creation test suite."""
 from __future__ import annotations
 
+import numpy as np
 import pytest
+
+# pyNastran 1.4.x still calls ``numpy.in1d``, removed in NumPy 2.4.
+# Alias it before any test module imports pyNastran.
+if not hasattr(np, "in1d"):
+    np.in1d = np.isin
 
 from perfilador import FEAProperties, Wing
 
