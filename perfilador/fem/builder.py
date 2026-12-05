@@ -3,9 +3,12 @@
 Mesh layout (unchanged from the original BDF exporter):
 
 * outer profile nodes of every rib keep the SES point IDs (``IDScheme``);
-* each rib-face loop (:meth:`Rib.section_loops`) gets a concentric CQUAD4
-  mesh of ``n_rib_layers`` rings towards its cavity contour, or towards a
-  small virtual contour (``_SOLID_INNER_SCALE``) when the face is solid;
+* each rib-face loop (:meth:`Rib.section_loops`: the LE/Box/TE sections,
+  or their inner-cut sub-sections — same faces as the SES trimmed surfaces)
+  gets a concentric CQUAD4 mesh of ``n_rib_layers`` rings towards its cavity
+  contour, or towards a small virtual contour (``_SOLID_INNER_SCALE``) when
+  the face is solid.  Adjacent faces share the outer nodes of the spar /
+  cut edge, so the rib mesh is conforming;
 * between consecutive ribs, ``n_span_div`` interpolated rows of profile
   nodes carry the skin CQUAD4s, spar-web CQUAD4s and stringer CBARs.
 
@@ -287,7 +290,7 @@ def build_fe_model(
         ])
 
     for i, rib in enumerate(wing.ribs):
-        _add_rib(draft, rib, i, outer[i], n_rib_layers, cuts=False)
+        _add_rib(draft, rib, i, outer[i], n_rib_layers, cuts=True)
 
     for bay, (r, r1) in enumerate(zip(wing.ribs, wing.ribs[1:])):
         _add_bay(draft, r, r1, bay, outer[bay], outer[bay + 1], n_span_div)

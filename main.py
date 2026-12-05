@@ -166,7 +166,18 @@ def main() -> None:
     save_ses(wing_cuts_hollow_var, "wing_inner_cuts_hollow_var.ses.01")
     save_ses(megalodo,             "megalodo.ses.01")
 
-    save_bdf(wing_combined,        "wing_combined.bdf",FEAProperties(),n_span_div=4,n_rib_layers=2)
+    # ------------------------------------------------------------------
+    # Export BDF (save_bdf returns the tagged FEModel)
+    # ------------------------------------------------------------------
+    fea = FEAProperties()
+    save_bdf(wing_combined, "wing_combined.bdf", fea, n_span_div=4, n_rib_layers=2)
+    model = save_bdf(wing_cuts_hollow, "wing_inner_cuts_hollow.bdf", fea,
+                     n_span_div=2, n_rib_layers=2)
+    print(f"\nwing_inner_cuts_hollow.bdf: {len(model.nodes)} GRID, "
+          f"{model.element_counts()}")
+    root_le = model.select(component="rib", rib=0, section="LE")
+    print(f"  root rib LE faces (sub-sections): "
+          f"{sorted({e.tags['sub'] for e in root_le})}")
 
 
 

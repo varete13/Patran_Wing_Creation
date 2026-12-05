@@ -139,3 +139,71 @@ def test_missing_fea_raises():
     wing = Wing.from_demos("wing_const")
     with pytest.raises(ValueError, match="FEAProperties"):
         build_fe_model(wing)
+
+
+# ---------------------------------------------------------------------------
+# Inner cuts: SES / BDF parity
+# ---------------------------------------------------------------------------
+
+_CUT_DEMOS = ["wing_cuts", "wing_cuts_hollow", "wing_cuts_hollow_var", "megalodo"]
+
+
+@pytest.fixture(scope="module", params=_CUT_DEMOS)
+def cut_model(request) -> tuple[Wing, FEModel]:
+    wing = Wing.from_demos(request.param)
+    return wing, build_fe_model(wing, FEAProperties(), n_rib_layers=2, n_span_div=2)
+
+
+def test_rib_faces_match_ses_surfaces(cut_model, tmp_path):
+    """Every SES trimmed rib surface has its own meshed face in the FE model."""
+    import re
+
+    from perfilador import save_ses
+
+    wing, model = cut_model
+    ses = tmp_path / "w.ses"
+    save_ses(wing, str(ses))
+    n_ses = len(re.findall(r"sgm_create_surface_trimmed_v1", ses.read_text()))
+    faces = {(e.tags["rib"], e.tags["section"], e.tags["sub"])
+             for e in model.select(component="rib")}
+    assert len(faces) == n_ses
+    assert any(sub > 0 for _, _, sub in faces), "cuts should create sub-sections"
+
+
+def test_cut_rib_mesh_has_no_degenerate_quads(cut_model):
+    _, model = cut_model
+    bad = [e.id for e in model.select(type="CQUAD4") if len(set(e.nodes)) < 4]
+    assert bad == []
+
+
+def test_cut_rib_mesh_has_no_orphan_nodes(cut_model):
+    _, model = cut_model
+    used = {n for e in model.elements.values() for n in e.nodes}
+    assert set(model.nodes) == used
+
+
+def test_cut_edge_is_shared_by_both_sub_sections(cut_model):
+    """The two sub-sections of a cut share both cut-end nodes (conforming)."""
+    wing, model = cut_model
+    rib = wing.ribs[0]
+    ps = rib.ids.point_start
+    for name, subs in rib.section_loops().items():
+        if len(subs) < 2:
+            continue
+        ends = [{ps + sub[0], ps + sub[-1]} for sub in subs]
+        for k, end in enumerate(ends):
+            face_nodes = {n for e in model.select(component="rib", rib=0,
+                                                   section=name, sub=k)
+                          for n in e.nodes}
+            assert end <= face_nodes
+
+
+def test_cut_bdf_readable(cut_model, tmp_path):
+    from perfilador import write_bdf
+
+    _, model = cut_model
+    out = tmp_path / "cut.bdf"
+    write_bdf(model, str(out))
+    bdf = BDF(debug=None)
+    bdf.read_bdf(str(out))
+    assert len(bdf.elements) == len(model.elements)
