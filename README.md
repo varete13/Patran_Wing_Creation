@@ -161,10 +161,11 @@ All parameters are fields of `WingConfig`; `Wing(**params)` is shorthand for `Wi
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
-| `airfoil` | `NACAAirfoil` | Single airfoil for all stations. Mutually exclusive with `airfoil_distribution`. |
-| `airfoil_distribution` | `dict[float, str]` | `{y: "NACA_code"}` — profile interpolated between stations. |
+| `airfoil` | `Airfoil` \| spec | Single airfoil for all stations: NACA code, `.dat` path, `{"type": "cst", …}` or an `Airfoil`. Mutually exclusive with `airfoil_distribution`. |
+| `airfoil_distribution` | `dict[float, Airfoil \| spec]` | `{y: airfoil}` covering `[0, span]` — profile interpolated between stations (see below). |
 | `span` | `float` | Semi-span in metres. |
-| `n_ribs` | `int` | Number of evenly-spaced rib stations root → tip. |
+| `n_ribs` | `int` | Number of evenly-spaced rib stations root → tip. Optional with `rib_stations`. |
+| `rib_stations` | `list[float]` \| `None` | Explicit spanwise rib positions (m), strictly increasing within `[0, span]`. |
 | `spar_positions` | `list[float]` | Chordwise spar positions as fraction of chord (0–1). |
 | `stringer_positions` | `array-like` | Chordwise stringer positions as fraction of chord (0–1). |
 | `chord_distribution` | `([y…], [c…])` | Chord length (m) vs spanwise station. |
@@ -176,6 +177,8 @@ All parameters are fields of `WingConfig`; `Wing(**params)` is shorthand for `Wi
 | `min_point_spacing` | `float` \| `None` | Minimum physical distance (m) between profile points. `None` disables. Default `0.005`. |
 | `wall_thickness` | `list[float]` \| `dict[float, list[float]]` \| `None` | Wall thickness per section (LE, box, TE). `list` → constant; `dict` → interpolated along span. |
 | `inner_cuts` | `list[tuple[int,int]]` \| `dict[int, list[tuple[int,int]]]` \| `None` | Additional geometry cuts within sections. See below. |
+| `inner_cuts_xc` | `list[tuple[float,float]]` \| `dict[int, list[…]]` \| `None` | Same cuts given as `(x/c upper, x/c lower)`; independent of `n_skin_points`. Mutually exclusive with `inner_cuts`. |
+| `exact_structure_stations` | `bool` | Insert spar, stringer and x/c-cut positions into the chordwise stations so they land exactly on profile nodes (default `False`: snap to the nearest node). |
 | `cut_wall_thickness` | `list[float]` \| `dict[float, list[float]]` \| `None` | Wall thickness for inner-cut sub-sections. Same dual format as `wall_thickness`. |
 | `wall_thickness_kind` | `"linear"` \| `"quadratic"` \| `"cubic"` \| … | `scipy.interp1d` `kind` for spanwise wall-thickness interpolation. |
 | `cut_wall_thickness_kind` | same as above | Interpolation kind for cut wall thickness. |
@@ -193,6 +196,26 @@ wing = Wing(
         span / 2: "4412",   # mid
         span:     "2409",   # tip   — thin, low camber
     },
+    ...
+)
+```
+
+NACA-only distributions interpolate the NACA parameters.  Any other airfoil
+can be used too, and mixed distributions blend the surface coordinates:
+
+| Spec | Airfoil |
+|------|---------|
+| `"2412"` | `NACAAirfoil` (4-digit) |
+| `"profiles/rae2822.dat"` or `{"type": "file", "path": …}` | `CoordinateAirfoil` (Selig or Lednicer `.dat`) |
+| `{"type": "coordinates", "x": […], "y": […]}` | `CoordinateAirfoil` from arrays (how `.dat` airfoils are stored in the JSON) |
+| `{"type": "cst", "upper": […], "lower": […], "te_thickness": 0.0}` | `CSTAirfoil` (Kulfan) |
+
+```python
+wing = Wing(
+    airfoil_distribution={0: "4415", span: "profiles/tip.dat"},
+    rib_stations=[0.0, 1.0, 2.5, 5.0, 8.0, span],   # uneven ribs
+    exact_structure_stations=True,                  # spars on nodes
+    inner_cuts_xc=[(0.08, 0.12)],                   # cut in x/c
     ...
 )
 ```
@@ -342,7 +365,7 @@ model.element_counts()   # {'CQUAD4:rib': …, 'CQUAD4:skin': …, 'CBAR:stringe
 |-----------|---------|-----|------|
 | `rib` | CQUAD4 | 1 | `rib`, `section`, `sub`, `layer` |
 | `spar` | CQUAD4 | 2 | `bay`, `spar`, `span_div` |
-| `skin` | CQUAD4 | 3 | `bay`, `span_div`, `surface` (upper/lower), `section` |
+| `skin` | CQUAD4 | 3 | `bay`, `span_div`, `segment`, `surface` (upper/lower), `section` |
 | `stringer` | CBAR | 4 | `bay`, `stringer`, `span_div` |
 
 The SES file writes four Patran groups:
@@ -353,6 +376,42 @@ The SES file writes four Patran groups:
 | `Tramos_Largueros` | Spar lines and panels |
 | `Tramos_Largerillos` | Stringer lines |
 | `Secciones_Piel` | Skin quad-panel surfaces |
+| `Zona_<name>` | One per property zone (see below) |
+
+Selectors accept a scalar, a list (any of) or a `{"min": …, "max": …}` range:
+`model.select(component="skin", bay={"max": 2}, section=["LE", "Box"])`.
+
+### Property zones
+
+A **property zone** is a sub-group of one main group (`rib`, `spar`, `skin`,
+`stringer`) with its own properties.  Zones live in `FEAProperties.zones`, are
+saved in the JSON and apply to both outputs:
+
+* BDF — zone *k* gets PID `101 + k` (and MID `101 + k` if it overrides the
+  material); its elements carry the tag `zone`;
+* SES — a Patran group `Zona_<name>` with the zone's surfaces / lines.
+
+```python
+fea = FEAProperties(zones=[
+    {"name": "skin_root",   "component": "skin", "where": {"bay": {"max": 2}}, "t": 0.005},
+    {"name": "box_top_0",   "component": "skin",
+     "where": {"bay": 0, "section": "Box", "surface": "upper"}, "t": 0.007, "E": 72e9},
+    {"name": "box_ribs",    "component": "rib", "where": {"section": "Box"}, "t": 0.004},
+    {"name": "front_spar",  "component": "spar", "where": {"spar": 0}, "t": 0.006},
+    {"name": "str_root",    "component": "stringer", "where": {"bay": [0, 1]}, "A": 2e-4},
+])
+```
+
+| Component | Selector tags | Overridable |
+|-----------|---------------|-------------|
+| `rib` | `rib`, `section`, `sub` | `t`, `E`, `nu`, `rho` |
+| `spar` | `bay`, `spar` | `t`, `E`, `nu`, `rho` |
+| `skin` | `bay`, `segment`, `surface`, `section` | `t`, `E`, `nu`, `rho` |
+| `stringer` | `bay`, `stringer` | `A`, `I1`, `I2`, `J`, `E`, `nu`, `rho` |
+
+Unset fields inherit the component's base values; when zones overlap the
+**last one wins**.  Mesh-only tags (`layer`, `span_div`) are not allowed, so
+the zones in the SES and in the BDF select exactly the same structure.
 
 ---
 
