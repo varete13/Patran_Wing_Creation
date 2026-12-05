@@ -18,8 +18,9 @@ Generates rib profiles, spar and stringer geometry, and exports to **Patran SES 
 - **Hollow cut sub-sections** — independent wall thickness per section for cut geometry.
 - **Section map plot** (`Wing.section_map_plot`) — interactive colour-coded plot of local profile indices to assist in choosing `inner_cuts` pairs.
 - **Patran SES export** — grids, PWL curves, trimmed surfaces, spar/stringer lines and skin quad panels written as Patran session commands.
-- **Nastran BDF export** — GRID cards for standalone use.
-- **Automatic ID management** — collision-free Nastran entity numbering that scales with rib count and skin resolution.
+- **Nastran BDF export** — full shell/bar mesh (MAT1, PSHELL, PBAR, GRID, CQUAD4, CBAR) built on a neutral, tagged `FEModel` (rib faces incl. inner-cut sub-sections, spar webs, skin panels, stringers).
+- **Single source of truth** — every parameter lives in the immutable, validated `WingConfig`, serialised to versioned JSON (`schema_version`).
+- **Automatic ID management** — collision-free numbering: SES IDs scale with rib count and skin resolution, FE node/element groups are allocated in non-overlapping blocks.
 
 ---
 
@@ -40,9 +41,14 @@ Patran_Wing_Creation/
 │   ├── geometry.py                # offset_polygon, hollow_rib_sections, …
 │   ├── plotting.py                # plot_3d_view, plot_side_view, plot_rib, …
 │   ├── id_manager.py              # IDManager, IDScheme, RibIDs
+│   ├── fem/
+│   │   ├── model.py               # FEModel, Node, Element, Material, properties
+│   │   ├── builder.py             # build_fe_model(wing, fea, …)
+│   │   ├── ids.py                 # IDAllocator — block ID allocation
+│   │   └── resample.py            # contour resampling for rib meshes
 │   └── exporters/
 │       ├── ses.py                 # save_ses — Patran session file
-│       └── bdf.py                 # save_bdf — Nastran BDF
+│       └── bdf.py                 # write_bdf / save_bdf — Nastran BDF writer
 ├── scripts/
 │   ├── generate_configs.py        # (Re)build configs/wing_demos.json
 │   ├── run_ses_in_patran.py       # Play a .ses.01 in a running Patran (GUI)
@@ -50,6 +56,35 @@ Patran_Wing_Creation/
 ├── legacy/                        # Original monolithic script and prototypes
 └── tests/                         # pytest suite
 ```
+
+---
+
+## Architecture
+
+```
+ WingConfig  (validated, frozen, JSON + schema_version)
+     │
+     ▼
+ Wing ──► Rib × n_ribs        profile, spar/stringer snapping, cavities, cuts
+               │
+               ▼
+     Rib.section_loops()      single definition of the rib faces
+               │              (LE / Box… / TE or inner-cut sub-sections)
+       ┌───────┴─────────┐
+       ▼                 ▼
+   save_ses          build_fe_model ──► FEModel (tagged nodes/elements)
+ (Patran geometry)                          │
+                                            ▼
+                                     write_bdf / save_bdf
+                                     (Nastran BDF)
+```
+
+* **Adding a wing parameter**: add the field (validation / serialisation)
+  to `WingConfig`, consume it in `Wing`/`Rib`.
+* **Adding a rib-face feature**: change `Rib.section_loops()` /
+  `section_inner_profiles()`; both SES and BDF pick it up.
+* **Adding an output format** (Abaqus, VTK, …): write a new writer over
+  `FEModel`; the mesh is built once in `perfilador.fem`.
 
 ---
 
@@ -140,6 +175,8 @@ shorter in the chord direction at the tip due to taper.
 ---
 
 ## Wing parameters
+
+All parameters are fields of `WingConfig`; `Wing(**params)` is shorthand for `Wing(WingConfig(**params))`.  The config is frozen — derive variants with `dataclasses.replace(cfg, n_ribs=12)` and build a new `Wing`.
 
 | Parameter | Type | Description |
 |-----------|------|-------------|
@@ -298,11 +335,34 @@ n_sp = Wing.max_skin_points(
 ## Exports
 
 ```python
-from perfilador import save_ses, save_bdf
+from perfilador import save_ses, save_bdf, build_fe_model, write_bdf, FEAProperties
 
-save_ses(wing, "output.ses.01")   # Patran session file
-save_bdf(wing, "output.bdf")      # Nastran BDF (GRID cards)
+save_ses(wing, "output.ses.01")                      # Patran session file (geometry)
+
+model = save_bdf(wing, "output.bdf", FEAProperties(), # Nastran BDF (mesh)
+                 n_rib_layers=2, n_span_div=2)
+
+# or in two steps, keeping the neutral model
+model = build_fe_model(wing, FEAProperties(), n_rib_layers=2, n_span_div=2)
+write_bdf(model, "output.bdf")
 ```
+
+Every node and element of the `FEModel` carries semantic tags, so loads,
+property changes or results can be mapped back to the structure:
+
+```python
+model.select(component="skin", bay=0)               # skin panels of the first bay
+model.select(component="rib", rib=3, section="Box") # rib 3, spar-box face
+model.select(component="spar", spar=1)              # rear-spar webs
+model.element_counts()   # {'CQUAD4:rib': …, 'CQUAD4:skin': …, 'CBAR:stringer': …}
+```
+
+| Component | Element | PID | Tags |
+|-----------|---------|-----|------|
+| `rib` | CQUAD4 | 1 | `rib`, `section`, `sub`, `layer` |
+| `spar` | CQUAD4 | 2 | `bay`, `spar`, `span_div` |
+| `skin` | CQUAD4 | 3 | `bay`, `span_div`, `surface` (upper/lower), `section` |
+| `stringer` | CBAR | 4 | `bay`, `stringer`, `span_div` |
 
 The SES file writes four Patran groups:
 
@@ -317,16 +377,27 @@ The SES file writes four Patran groups:
 
 ## Nastran ID scheme
 
+SES geometry (and the outer profile GRIDs of the BDF, which share the same IDs):
+
 | Entity | Base | Stride |
 |--------|------|--------|
 | Grid points (outer) | 100 000 | 1 000 per rib |
-| Grid points (inner) | 200 000 | 1 000 per rib |
+| Grid points (inner, SES) | 200 000 | 1 000 per rib |
 | Rib surfaces | 1 000 | 10 per rib |
 | Spar panel surfaces | 2 000 | 10 per rib |
 | Skin panel surfaces | 30 000 | 100 per rib pair |
-| Inner surfaces | 50 000 | 10 per rib |
 
 Strides are automatically widened if the skin resolution or rib count would cause collisions.
+
+FE model (BDF): after the outer profile GRIDs, each group gets its own
+contiguous block starting at the next round boundary above the previous one
+(`perfilador.fem.ids.next_block`), so ranges never overlap whatever the size:
+
+| Group | Typical first ID |
+|-------|------------------|
+| Rib inner/ring GRIDs | 200 001 |
+| Spanwise interpolated GRIDs | 300 001 |
+| Rib / spar / skin / stringer elements | 10 001 / 20 001 / 30 001 / … |
 
 ---
 
@@ -358,14 +429,20 @@ d = wing.to_dict()           # JSON-serialisable dict
 wing3 = Wing.from_dict(d)
 ```
 
-The JSON file stores every constructor parameter exactly as passed
-(`n_skin_points` is the **requested** value, so `min_point_spacing` filtering
-is re-applied identically on reload).  Numpy arrays are stored as plain lists;
-float-keyed dicts (e.g. `wall_thickness`, `airfoil_distribution`) use string
+Serialisation is implemented by `WingConfig.to_dict()` / `WingConfig.from_dict()`
+(`wing.to_dict()` is `wing.config.to_dict()`).  The JSON stores every parameter
+as validated (`n_skin_points` is the **requested** value, so `min_point_spacing`
+filtering is re-applied identically on reload).  Numpy arrays are stored as plain
+lists; float-keyed dicts (e.g. `wall_thickness`, `airfoil_distribution`) use string
 keys to comply with JSON.
+
+Files carry a `schema_version` (currently `1`).  Files without it (written by
+older versions) load as version 0; files from a newer version are rejected with a
+clear error, and unknown keys raise instead of being silently ignored.
 
 ```json
 {
+  "schema_version": 1,
   "airfoil": "6412",
   "span": 35.0,
   "n_ribs": 10,
