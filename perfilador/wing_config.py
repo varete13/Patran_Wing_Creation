@@ -279,6 +279,14 @@ class WingConfig:
             else:
                 self._set("inner_cuts", _pairs(self.inner_cuts, ""))
 
+        if self.inner_cuts and self.wall_thickness is not None:
+            # Cut sub-sections replace the standard sections, so the
+            # per-section cavity would silently be dropped on cut ribs.
+            raise ValueError(
+                "'wall_thickness' cannot be combined with 'inner_cuts'.  "
+                "Use 'cut_wall_thickness' to hollow the cut sub-sections."
+            )
+
         # --- FEA properties ---
         if isinstance(self.fea_properties, dict):
             self._set("fea_properties", FEAProperties.from_dict(self.fea_properties))

@@ -263,7 +263,7 @@ class TestWingConfigSerialisation:
 
     def test_round_trip_equal(self):
         cfg = _make(
-            wall_thickness={0.0: [0.1, 0.1, 0.1], _SPAN: [0.05, 0.05, 0.05]},
+            cut_wall_thickness={0.0: [0.1, 0.1, 0.1], _SPAN: [0.05, 0.05, 0.05]},
             inner_cuts={0: [(2, 30)]},
             n_skin_points=20,
         )
