@@ -5,7 +5,7 @@ import logging
 import numpy as np
 from shapely.geometry import Polygon
 
-from .airfoil import NACAAirfoil
+from .airfoil import Airfoil
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -25,7 +25,7 @@ def rotate_2d(
 
 
 def transform_airfoil_points(
-    airfoil: NACAAirfoil,
+    airfoil: Airfoil,
     x_stations: np.ndarray,
     twist: float,
     chord: float,

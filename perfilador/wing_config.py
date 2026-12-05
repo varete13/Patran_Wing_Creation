@@ -19,7 +19,7 @@ from typing import Any
 
 import numpy as np
 
-from .airfoil import NACAAirfoil
+from .airfoil import Airfoil, airfoil_from_spec
 from .fea_props import FEAProperties
 
 #: Current version of the JSON layout written by :meth:`WingConfig.to_dict`.
@@ -100,10 +100,14 @@ class WingConfig:
     chord_distribution, offset_distribution, twist_distribution, elevation_distribution : tuple[list[float], list[float]]
         ``(y_stations, values)`` pairs (twist in radians).  The stations must
         cover ``[0, span]``.
-    airfoil : NACAAirfoil or str or None
-        Constant airfoil used at every station (a NACA code is accepted).
-    airfoil_distribution : dict[float, str] or None
-        ``{y_station: naca_code}`` for spanwise-interpolated profiles.
+    airfoil : Airfoil or spec or None
+        Constant airfoil used at every station.  Any spec accepted by
+        :func:`~perfilador.airfoil.airfoil_from_spec` (NACA code, ``.dat``
+        path, ``{"type": "cst", ...}``…) is converted to an :class:`Airfoil`.
+    airfoil_distribution : dict[float, Airfoil or spec] or None
+        ``{y_station: airfoil}`` for spanwise-interpolated profiles.  NACA
+        4-digit stations interpolate their parameters; any other mix blends
+        the surface coordinates linearly.  Stations must cover ``[0, span]``.
     n_skin_points : int
         Requested discretisation points per airfoil surface side (>= 4).
     point_spacing : str
@@ -135,8 +139,8 @@ class WingConfig:
     elevation_distribution: tuple[list[float], list[float]]
 
     # --- Optional --------------------------------------------------------
-    airfoil:                NACAAirfoil | None = None
-    airfoil_distribution:   dict[float, str] | None = None
+    airfoil:                Airfoil | None = None
+    airfoil_distribution:   dict[float, Airfoil] | None = None
     n_skin_points:          int = 100
     point_spacing:          str = "uniform"
     min_point_spacing:      float | None = 0.005
@@ -215,19 +219,25 @@ class WingConfig:
         # --- airfoil: exactly one source ---
         if self.airfoil is None and self.airfoil_distribution is None:
             raise ValueError(
-                "Provide either airfoil= (single NACAAirfoil) "
-                "or airfoil_distribution= (dict of span positions → NACA codes)"
+                "Provide either airfoil= (single airfoil) "
+                "or airfoil_distribution= (dict of span positions → airfoils)"
             )
         if self.airfoil is not None and self.airfoil_distribution is not None:
             raise ValueError(
                 "Provide airfoil= or airfoil_distribution=, not both"
             )
-        if isinstance(self.airfoil, str):
-            self._set("airfoil", NACAAirfoil(self.airfoil))
+        if self.airfoil is not None:
+            self._set("airfoil", airfoil_from_spec(self.airfoil))
         if self.airfoil_distribution is not None:
-            dist = {float(k): str(v) for k, v in self.airfoil_distribution.items()}
-            for code in dist.values():
-                NACAAirfoil(code)  # validates the code
+            dist = {float(k): airfoil_from_spec(v)
+                    for k, v in self.airfoil_distribution.items()}
+            if len(dist) < 2:
+                raise ValueError("airfoil_distribution needs at least 2 stations")
+            if min(dist) > 0.0 or max(dist) < self.span:
+                raise ValueError(
+                    f"airfoil_distribution stations must cover [0, span={self.span}], "
+                    f"got [{min(dist)}, {max(dist)}]"
+                )
             self._set("airfoil_distribution", dict(sorted(dist.items())))
 
         # --- discretisation ---
@@ -340,8 +350,9 @@ class WingConfig:
             "offset_distribution":    _dist(self.offset_distribution),
             "twist_distribution":     _dist(self.twist_distribution),
             "elevation_distribution": _dist(self.elevation_distribution),
-            "airfoil":                self.airfoil.designation if self.airfoil else None,
-            "airfoil_distribution":   _str_keys(self.airfoil_distribution),
+            "airfoil":                self.airfoil.to_spec() if self.airfoil else None,
+            "airfoil_distribution":   None if self.airfoil_distribution is None else {
+                repr(k): a.to_spec() for k, a in self.airfoil_distribution.items()},
             "n_skin_points":          self.n_skin_points,
             "point_spacing":          self.point_spacing,
             "min_point_spacing":      self.min_point_spacing,

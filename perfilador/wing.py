@@ -9,7 +9,7 @@ from typing import Literal
 import numpy as np
 from scipy.interpolate import interp1d
 
-from .airfoil import NACAAirfoil
+from .airfoil import Airfoil, BlendedAirfoil, NACAAirfoil
 from .fea_props import FEAProperties
 from .id_manager import IDManager, IDScheme
 from .rib import Rib
@@ -125,18 +125,22 @@ class Wing:
         )
 
         # Airfoil distribution along the span
-        if cfg.airfoil is not None:
-            self._airfoil_const = cfg.airfoil
-            self._airfoil_interp = None
-        else:
-            self._airfoil_const = None
-            y_stations = list(cfg.airfoil_distribution.keys())
-            profiles = [NACAAirfoil(c) for c in cfg.airfoil_distribution.values()]
-            self._airfoil_interp = {
-                "m": interp1d(y_stations, [p.max_camber for p in profiles]),
-                "p": interp1d(y_stations, [p.camber_position for p in profiles]),
-                "t": interp1d(y_stations, [p.thickness for p in profiles]),
-            }
+        self._airfoil_const = cfg.airfoil
+        self._airfoil_interp = None
+        self._airfoil_stations: list[tuple[float, Airfoil]] = []
+        if cfg.airfoil is None:
+            stations = list(cfg.airfoil_distribution.items())
+            if all(isinstance(a, NACAAirfoil) for _, a in stations):
+                # NACA 4-digit everywhere: interpolate the NACA parameters
+                y_stations = [y for y, _ in stations]
+                self._airfoil_interp = {
+                    "m": interp1d(y_stations, [a.max_camber for _, a in stations]),
+                    "p": interp1d(y_stations, [a.camber_position for _, a in stations]),
+                    "t": interp1d(y_stations, [a.thickness for _, a in stations]),
+                }
+            else:
+                # Mixed / generic airfoils: blend surface coordinates
+                self._airfoil_stations = stations
 
         # Spanwise interpolation functions (instance-owned, not class-level)
         self.chord_at = interp1d(*cfg.chord_distribution)
@@ -352,21 +356,37 @@ class Wing:
             return [float(interp(y)) for interp in self._cwt_interps]
         return self._cwt_const  # may be None or a constant list
 
-    def airfoil_at(self, y: float) -> NACAAirfoil:
+    def airfoil_at(self, y: float) -> Airfoil:
         """Return the airfoil at spanwise station *y*.
 
-        If a single airfoil was provided, it is returned for every station.
-        If an airfoil distribution was provided, the NACA parameters are
-        interpolated and a new ``NACAAirfoil`` is created.
+        * single airfoil → returned for every station;
+        * NACA 4-digit distribution → NACA parameters interpolated
+          (``NACAAirfoil.from_params``);
+        * any other distribution → :class:`BlendedAirfoil` of the two
+          neighbouring stations (the station airfoil itself at a station).
         """
         if self._airfoil_const is not None:
             return self._airfoil_const
-        interp = self._airfoil_interp
-        return NACAAirfoil.from_params(
-            max_camber=float(interp["m"](y)),
-            camber_position=float(interp["p"](y)),
-            thickness=float(interp["t"](y)),
-        )
+        if self._airfoil_interp is not None:
+            interp = self._airfoil_interp
+            return NACAAirfoil.from_params(
+                max_camber=float(interp["m"](y)),
+                camber_position=float(interp["p"](y)),
+                thickness=float(interp["t"](y)),
+            )
+        stations = self._airfoil_stations
+        ys = [s for s, _ in stations]
+        if not ys[0] <= y <= ys[-1]:
+            raise ValueError(f"y={y} outside the airfoil_distribution range")
+        k = int(np.searchsorted(ys, y, side="right")) - 1
+        k = min(k, len(ys) - 2)
+        (y0, a0), (y1, a1) = stations[k], stations[k + 1]
+        t = (y - y0) / (y1 - y0)
+        if t <= 1e-12:
+            return a0
+        if t >= 1.0 - 1e-12:
+            return a1
+        return BlendedAirfoil(a0, a1, t)
 
     @property
     def id_scheme(self) -> IDScheme:
@@ -431,7 +451,7 @@ class Wing:
 
     @staticmethod
     def section_map_plot(
-        airfoil: NACAAirfoil,
+        airfoil: Airfoil,
         spar_positions: list[float],
         stringer_positions,
         n_skin_points: int = 100,
@@ -447,7 +467,7 @@ class Wing:
 
         Parameters
         ----------
-        airfoil : NACAAirfoil
+        airfoil : Airfoil
         spar_positions : list[float]
             Chordwise spar locations (0–1).
         stringer_positions : array-like
