@@ -24,9 +24,6 @@ class IDScheme:
     inner_point_base: int = 200_000
     inner_point_stride: int = 1_000
 
-    surface_inner_base: int = 50_000
-    surface_inner_stride: int = 10
-
 
 @dataclasses.dataclass
 class RibIDs:
@@ -37,7 +34,6 @@ class RibIDs:
     point_end: int
     surface_base: int
     inner_point_start: int = 0
-    inner_surface_base: int = 0
 
 
 class IDManager:
@@ -97,12 +93,6 @@ class IDManager:
             if s.inner_point_base < s.inner_point_stride * n_ribs:
                 s.inner_point_base *= 10
                 changed = True
-            if s.surface_inner_stride < n_spars + 1:
-                s.surface_inner_stride *= 10
-                changed = True
-            if s.surface_inner_base < s.surface_inner_stride * n_ribs:
-                s.surface_inner_base *= 10
-                changed = True
 
     def allocate_rib(self) -> RibIDs:
         """Return ID ranges for the next rib and advance the counter."""
@@ -113,12 +103,10 @@ class IDManager:
         point_end = point_start + 2 * self.n_skin_points - 3
         surface_base = s.surface_rib_base + s.surface_rib_stride * idx
         inner_point_start = s.inner_point_base + s.inner_point_stride * idx
-        inner_surface_base = s.surface_inner_base + s.surface_inner_stride * idx
         return RibIDs(
             rib_index=idx,
             point_start=point_start,
             point_end=point_end,
             surface_base=surface_base,
             inner_point_start=inner_point_start,
-            inner_surface_base=inner_surface_base,
         )

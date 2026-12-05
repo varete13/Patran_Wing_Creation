@@ -23,18 +23,17 @@ import pytest
 from pyNastran.bdf.bdf import BDF
 
 from perfilador import FEAProperties, Wing
-from perfilador.exporters.bdf import (
+from perfilador.exporters.bdf import _f8, save_bdf
+from perfilador.fem.resample import (
     _CORNER_BIAS,
     _aligned_resample,
     _anchor_resample,
     _curvature_biased_resample,
     _outer_matched_resample,
-    _f8,
     _resample_contour,
-    save_bdf,
 )
 
-# Property IDs (must match the constants in bdf.py)
+# Property IDs (must match the constants in perfilador.fem.builder)
 _PID_RIB  = 1
 _PID_SPAR = 2
 _PID_SKIN = 3
@@ -550,9 +549,9 @@ class TestAnchorResample:
         wing = Wing.from_demos("wing_combined")
         rib = wing.ribs[0]
 
-        from perfilador.exporters.bdf import _section_gids_and_coords
-        secs = _section_gids_and_coords(rib)
-        outer_gids, outer_coords = secs[1]   # Box section
+        px, py = rib.unique_profile()
+        box_loop = rib.section_loops(cuts=False)["Box"][0]
+        outer_coords = np.column_stack([px[box_loop], py[box_loop]])
         ix, iy = rib.inner_profiles[1]
         inner_coords = _anchor_resample(np.column_stack([ix, iy]), outer_coords)
 
@@ -816,7 +815,7 @@ class TestSaveBdfMeshQuality:
 
 
 # ===========================================================================
-# 7. Unit tests — small-field number formatting
+# 7. Unit tests â€” small-field number formatting
 # ===========================================================================
 
 class TestF8:
