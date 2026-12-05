@@ -3,7 +3,7 @@ from __future__ import annotations
 import numpy as np
 from typing import Literal
 
-from .airfoil import NACAAirfoil
+from .airfoil import Airfoil
 from .geometry import find_nearest_point, rotate_2d, transform_airfoil_points
 from .geometry import hollow_rib_sections, offset_polygon
 from .id_manager import RibIDs
@@ -20,7 +20,7 @@ class Rib:
     ----------
     span_position : float
         Distance from root along the span (m).
-    airfoil : NACAAirfoil
+    airfoil : Airfoil
         Airfoil geometry generator.
     chord, offset, twist, elevation : float
         Local chord length, LE offset, twist (rad) and dihedral elevation.
@@ -47,7 +47,7 @@ class Rib:
     def __init__(
         self,
         span_position: float,
-        airfoil: NACAAirfoil,
+        airfoil: Airfoil,
         chord: float,
         offset: float,
         twist: float,
