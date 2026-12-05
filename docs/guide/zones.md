@@ -28,10 +28,29 @@ of) or `{"min": …, "max": …}` (inclusive, either bound optional).
 
 | Component | Selector tags | Overridable |
 |-----------|---------------|-------------|
-| `rib` | `rib`, `section`, `sub` | `t`, `E`, `nu`, `rho` |
-| `spar` | `bay`, `spar` | `t`, `E`, `nu`, `rho` |
-| `skin` | `bay`, `segment`, `surface`, `section` | `t`, `E`, `nu`, `rho` |
-| `stringer` | `bay`, `stringer` | `A`, `I1`, `I2`, `J`, `E`, `nu`, `rho` |
+| `rib` | `rib`, `y`, `section`, `sub` | `t`, `E`, `nu`, `rho` |
+| `spar` | `bay`, `y`, `spar` | `t`, `E`, `nu`, `rho` |
+| `skin` | `bay`, `y`, `segment`, `surface`, `section` | `t`, `E`, `nu`, `rho` |
+| `stringer` | `bay`, `y`, `stringer` | `A`, `I1`, `I2`, `J`, `E`, `nu`, `rho` |
+
+### Spanwise position (`y`)
+
+`y` selects by spanwise position in metres instead of rib / bay index, so a
+zone keeps its meaning when the rib layout changes:
+
+* ribs: `y` is the rib station;
+* spars, skin, stringers: `y` is the **mid-span of the bay**.
+
+Contiguous ranges therefore split the wing cleanly — every bay falls on
+exactly one side of a boundary, the one its centre is on:
+
+```python
+zones = [
+    {"name": "skin_inboard",  "component": "skin", "where": {"y": {"max": 4.0}}, "t": 0.006},
+    {"name": "skin_outboard", "component": "skin", "where": {"y": {"min": 4.0}}, "t": 0.003},
+    {"name": "ribs_root",     "component": "rib",  "where": {"y": {"max": 1.0}}, "t": 0.005},
+]
+```
 
 Mesh-only tags (`layer`, `span_div`) are not allowed, so the zones in the SES
 and in the BDF select exactly the same structure.

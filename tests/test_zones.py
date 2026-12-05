@@ -209,3 +209,58 @@ def test_zones_with_inner_cuts():
     model = build_fe_model(w)
     hit = model.select(zone="le_cut")
     assert hit and {e.tags["sub"] for e in hit} == {1}
+
+
+# ---------------------------------------------------------------------------
+# Spanwise position selector (y)
+# ---------------------------------------------------------------------------
+
+STATIONS = [0.0, 1.0, 2.5, 5.0, 8.0, SPAN]  # bay mid-spans: 0.5, 1.75, 3.75, 6.5, 10
+
+
+def _wing_y(zones):
+    kw = {k: v for k, v in BASE.items() if k != "n_ribs"}
+    return Wing(rib_stations=STATIONS, fea_properties=FEAProperties(zones=zones), **kw)
+
+
+class TestSpanwiseSelector:
+    def test_y_tags(self):
+        model = build_fe_model(_wing_y([]))
+        assert {e.tags["y"] for e in model.select(component="rib")} == set(STATIONS)
+        mids = {0.5 * (a + b) for a, b in zip(STATIONS, STATIONS[1:])}
+        for comp in ("skin", "spar", "stringer"):
+            assert {e.tags["y"] for e in model.select(component=comp)} == mids
+
+    def test_inboard_outboard_partition(self):
+        zones = [
+            {"name": "in", "component": "skin", "where": {"y": {"max": 4.0}}, "t": 0.006},
+            {"name": "out", "component": "skin", "where": {"y": {"min": 4.0}}, "t": 0.003},
+        ]
+        model = build_fe_model(_wing_y(zones))
+        skin = model.select(component="skin")
+        assert all("zone" in e.tags for e in skin)            # no gaps
+        assert {e.tags["bay"] for e in skin if e.tags["zone"] == "in"} == {0, 1, 2}
+        assert {e.tags["bay"] for e in skin if e.tags["zone"] == "out"} == {3, 4}
+
+    def test_bay_split_by_its_centre(self):
+        # Boundary at 3.0 m falls inside bay 2 ([2.5, 5.0], centre 3.75) → outboard
+        zones = [{"name": "in", "component": "spar", "where": {"y": {"max": 3.0}}, "t": 0.008}]
+        model = build_fe_model(_wing_y(zones))
+        assert {e.tags["bay"] for e in model.select(zone="in")} == {0, 1}
+
+    def test_ribs_by_position(self):
+        zones = [{"name": "root_ribs", "component": "rib", "where": {"y": {"max": 2.5}}, "t": 0.005}]
+        model = build_fe_model(_wing_y(zones))
+        assert {e.tags["rib"] for e in model.select(zone="root_ribs")} == {0, 1, 2}
+
+    def test_ses_groups_follow_y(self, tmp_path):
+        zones = [{"name": "tip", "component": "stringer", "where": {"y": {"min": 6.0}}, "A": 3e-4}]
+        w = _wing_y(zones)
+        path = tmp_path / "y.ses"
+        save_ses(w, str(path))
+        n_str = len(w.ribs[0].stringer_ids)  # upper + lower per position
+        assert len(_ses_groups(path)["Zona_tip"]) == 2 * n_str  # bays 3 and 4
+
+    def test_selector_on_model(self):
+        model = build_fe_model(_wing_y([]))
+        assert {e.tags["bay"] for e in model.select(component="skin", y={"min": 5.0})} == {3, 4}

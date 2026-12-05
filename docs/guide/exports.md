@@ -30,10 +30,13 @@ range: `model.select(component="skin", bay={"max": 2}, section=["LE", "Box"])`.
 
 | Component | Element | PID | Tags |
 |-----------|---------|-----|------|
-| `rib` | CQUAD4 | 1 | `rib`, `section`, `sub`, `layer` |
-| `spar` | CQUAD4 | 2 | `bay`, `spar`, `span_div` |
-| `skin` | CQUAD4 | 3 | `bay`, `span_div`, `segment`, `surface` (upper/lower), `section` |
-| `stringer` | CBAR | 4 | `bay`, `stringer`, `span_div` |
+| `rib` | CQUAD4 | 1 | `rib`, `y`, `section`, `sub`, `layer` |
+| `spar` | CQUAD4 | 2 | `bay`, `y`, `spar`, `span_div` |
+| `skin` | CQUAD4 | 3 | `bay`, `y`, `span_div`, `segment`, `surface` (upper/lower), `section` |
+| `stringer` | CBAR | 4 | `bay`, `y`, `stringer`, `span_div` |
+
+`y` is the spanwise position in metres: the rib station for rib elements and
+the bay mid-span for spar, skin and stringer elements.
 
 The SES file writes four Patran groups:
 
