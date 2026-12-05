@@ -215,7 +215,7 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "uniform",
     "min_point_spacing": 0.005,
     "wall_thickness": null,
@@ -289,7 +289,7 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": null,
@@ -363,7 +363,7 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": [
@@ -441,7 +441,7 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": {
@@ -530,7 +530,7 @@
       "17.5": "4412",
       "35.0": "2409"
     },
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": {
@@ -620,14 +620,14 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": null,
     "inner_cuts": [
       [
         2,
-        43
+        47
       ]
     ],
     "cut_wall_thickness": null,
@@ -699,14 +699,14 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": null,
     "inner_cuts": [
       [
         2,
-        43
+        47
       ]
     ],
     "cut_wall_thickness": [
@@ -782,14 +782,14 @@
     },
     "airfoil": "6412",
     "airfoil_distribution": null,
-    "n_skin_points": 25,
+    "n_skin_points": 27,
     "point_spacing": "cosine",
     "min_point_spacing": 0.005,
     "wall_thickness": null,
     "inner_cuts": [
       [
         2,
-        43
+        47
       ]
     ],
     "cut_wall_thickness": {
