@@ -1,0 +1,55 @@
+site_name: Patran Wing Creation
+site_description: Parametric NACA wing structure generator for Patran (SES) and Nastran (BDF)
+site_url: https://varete13.github.io/Patran_Wing_Creation/
+repo_url: https://github.com/varete13/Patran_Wing_Creation
+repo_name: varete13/Patran_Wing_Creation
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.instant
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - User guide:
+      - Wing geometry: guide/wing-geometry.md
+      - Hollow ribs & inner cuts: guide/ribs.md
+      - Exports (SES / BDF): guide/exports.md
+      - Nastran ID scheme: guide/ids.md
+      - JSON & logging: guide/serialisation.md
+  - Architecture: architecture.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format

@@ -22,3 +22,6 @@ dist/
 # Editor / local tool settings
 .vscode/
 .claude/settings.local.json
+
+# MkDocs build output
+/site/

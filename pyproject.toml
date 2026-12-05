@@ -17,7 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7", "pyNastran>=1.4"]
-docs = ["pyvista>=0.43"]
+docs = ["pyvista>=0.43", "mkdocs-material>=9.5"]
 patran-gui = ["pyautogui", "pygetwindow", "pyperclip"]
 
 [tool.setuptools.packages.find]
