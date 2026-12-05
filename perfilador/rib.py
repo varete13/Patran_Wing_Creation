@@ -225,6 +225,88 @@ class Rib:
         return self._cut_inner_profiles
 
     # ------------------------------------------------------------------
+    # Section topology (single source for exporters / plots / geometry)
+    # ------------------------------------------------------------------
+
+    def unique_profile(self) -> tuple[np.ndarray, np.ndarray]:
+        """Profile coordinates without the closing duplicate of point 0.
+
+        Local index ``k`` of this array corresponds to grid ID
+        ``ids.point_start + k``.
+        """
+        px, py = self._profile
+        if np.allclose(px[0], px[-1]) and np.allclose(py[0], py[-1]):
+            return px[:-1], py[:-1]
+        return px, py
+
+    def section_names(self) -> list[str]:
+        """Standard section names: LE, Box / Box1…BoxN-1, TE."""
+        n_spars = len(self.spar_positions)
+        if n_spars == 1:
+            return ["LE", "TE"]
+        if n_spars == 2:
+            return ["LE", "Box", "TE"]
+        return ["LE"] + [f"Box{k + 1}" for k in range(n_spars - 1)] + ["TE"]
+
+    def _base_section_loops(self) -> list[list[int]]:
+        """Closed index loops (local profile indices) of the standard
+        sections, ordered LE → TE.
+
+        Every loop follows the profile direction: upper surface towards the
+        TE, then lower surface back towards the LE.
+        """
+        n = len(self.unique_profile()[0])
+        n_spars = len(self.spar_positions)
+        ps = self.ids.point_start
+        # Upper spar local indices: spar_1 → spar_N (LE→TE direction)
+        upper_idx = [sid - ps for sid in self.spar_ids[:n_spars]]
+        # Lower spar local indices: spar_N → spar_1 (TE→LE in profile array)
+        lower_idx = [sid - ps for sid in self.spar_ids[n_spars:]]
+
+        loops: list[list[int]] = []
+        # LE: profile start → upper_s1, lower_s1 → profile end
+        loops.append(list(range(0, upper_idx[0] + 1)) + list(range(lower_idx[-1], n)))
+        # Box sections (one per consecutive spar pair)
+        for j in range(n_spars - 1):
+            loops.append(
+                list(range(upper_idx[j], upper_idx[j + 1] + 1))
+                + list(range(lower_idx[n_spars - 2 - j], lower_idx[n_spars - 1 - j] + 1))
+            )
+        # TE: upper_sN → lower_sN (consecutive in profile array)
+        loops.append(list(range(upper_idx[-1], lower_idx[0] + 1)))
+        return loops
+
+    def section_loops(self, cuts: bool = True) -> dict[str, list[list[int]]]:
+        """Closed index loops of every rib face, grouped by section.
+
+        Returns ``{section_name: [loop, ...]}`` where each loop is a list of
+        local profile indices (see :meth:`unique_profile`).  Without inner
+        cuts (or with ``cuts=False``) every section has a single loop; with
+        cuts, the sub-sections of :attr:`cut_sections`.
+        """
+        if cuts and self._cut_sections is not None:
+            return {k: [list(sub) for sub in v] for k, v in self._cut_sections.items()}
+        return {
+            name: [loop]
+            for name, loop in zip(self.section_names(), self._base_section_loops())
+        }
+
+    def section_inner_profiles(
+        self, cuts: bool = True
+    ) -> list[tuple[np.ndarray, np.ndarray] | None]:
+        """Inner cavity contour for each loop of :meth:`section_loops`
+        (flattened, same order); ``None`` where the face is solid."""
+        if cuts and self._cut_sections is not None:
+            n = sum(len(v) for v in self._cut_sections.values())
+            if self._cut_inner_profiles is None:
+                return [None] * n
+            return list(self._cut_inner_profiles)
+        n = len(self.spar_positions) + 1
+        if self._inner_profiles is None:
+            return [None] * n
+        return list(self._inner_profiles)
+
+    # ------------------------------------------------------------------
     # Internal helpers
     # ------------------------------------------------------------------
 
@@ -252,10 +334,7 @@ class Rib:
         ``(x, y)`` pair or ``None`` when the section is too thin.
         """
         assert self._cut_sections is not None
-        px, py = self.profile
-        if np.allclose(px[0], px[-1]) and np.allclose(py[0], py[-1]):
-            px, py = px[:-1], py[:-1]
-        pts = np.column_stack([px, py])
+        pts = np.column_stack(self.unique_profile())
 
         result: list[tuple[np.ndarray, np.ndarray] | None] = []
         for sec_idx, subsections in enumerate(self._cut_sections.values()):
@@ -284,7 +363,7 @@ class Rib:
         pairs_local : list of (idx_a, idx_b)
             Pairs as **local profile indices** (0-based from
             ``ids.point_start``).  Both indices of a pair must belong to the
-            same section; cross-section pairs are silently ignored.
+            same section; otherwise a ``ValueError`` is raised.
 
         Returns
         -------
@@ -293,40 +372,9 @@ class Rib:
             sub-sections per section.  Sections without cuts contain a single
             sub-section equal to the original section indices.
         """
-        px, py = self.profile
-        # Drop the closing duplicate point if present
-        if np.allclose(px[0], px[-1]) and np.allclose(py[0], py[-1]):
-            px, py = px[:-1], py[:-1]
-        n = len(px)
-
-        n_spars = len(self.spar_positions)
-        # Upper spar local indices: spar_1 → spar_N (LE→TE direction)
-        upper_idx = [sid - self.ids.point_start for sid in self.spar_ids[:n_spars]]
-        # Lower spar local indices: spar_N → spar_1 (TE→LE in profile array)
-        lower_idx = [sid - self.ids.point_start for sid in self.spar_ids[n_spars:]]
-
-        # Build closed index lists per section
-        section_indices: list[list[int]] = []
-        # LE: profile start → upper_s1, lower_s1 → profile end
-        section_indices.append(
-            list(range(0, upper_idx[0] + 1)) + list(range(lower_idx[-1], n))
-        )
-        # Box sections (one per consecutive spar pair)
-        for j in range(n_spars - 1):
-            section_indices.append(
-                list(range(upper_idx[j], upper_idx[j + 1] + 1))
-                + list(range(lower_idx[n_spars - 2 - j], lower_idx[n_spars - 1 - j] + 1))
-            )
-        # TE: upper_sN → lower_sN (consecutive in profile array)
-        section_indices.append(list(range(upper_idx[-1], lower_idx[0] + 1)))
-
-        # Section names
-        if n_spars == 1:
-            sec_names = ["LE", "TE"]
-        elif n_spars == 2:
-            sec_names = ["LE", "Box", "TE"]
-        else:
-            sec_names = ["LE"] + [f"Box{k + 1}" for k in range(n_spars - 1)] + ["TE"]
+        n_profile = len(self.unique_profile()[0])
+        section_indices = self._base_section_loops()
+        sec_names = self.section_names()
 
         # Map each local index to its section
         assigned: dict[int, int] = {}
@@ -339,8 +387,6 @@ class Rib:
         pools: dict[int, list[list[int]]] = {
             s: [list(idx)] for s, idx in enumerate(section_indices)
         }
-
-        n_profile = len(px)
 
         # Apply each cut pair
         for ia, ib in pairs_local:

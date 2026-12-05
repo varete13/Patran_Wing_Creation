@@ -53,13 +53,24 @@ def _local_ids_to_pwl_str(local_indices: list[int], point_start: int) -> str:
     return "Point " + " ".join(ranges) + f" {nastran[0]}"
 
 
+def _grid_cmd(gid: int, x: float, y: float, z: float) -> str:
+    return (
+        f'asm_const_grid_xyz("{gid:<7.0f}",'
+        f'"[{x:<7.4f} {y:<7.4f} {z:<7.4f}]", '
+        f'"Coord 0", asm_create_grid_xyz_created_ids) \n'
+    )
+
+
 def _rib_geometry_commands(
     rib: Rib,
     surface_counter: int,
 ) -> tuple[list[str], int]:
     """SES commands for one rib: grid points, PWL curves and trimmed surfaces.
 
-    Mirrors the original ``Costilla.ses_Geom_v2``.
+    One trimmed surface is created per rib-face loop of
+    :meth:`Rib.section_loops` (standard LE/Box/TE sections, or the inner-cut
+    sub-sections), with an inner boundary when the loop has a cavity
+    (:meth:`Rib.section_inner_profiles`).
 
     Returns the command lines and the updated surface counter.
     """
@@ -68,180 +79,52 @@ def _rib_geometry_commands(
         f"#Curves/Surface for rib {rib.ids.rib_index}, "
         f"at y={rib.span_position:.2f}m \n"
     )
+    z = rib.span_position
 
-    # --- Grid points (skip the last one to avoid duplicate closing point) ---
+    # --- Outer profile grid points (skip the closing duplicate) ---
     cmds.append("STRING asm_create_grid_xyz_created_ids[VIRTUAL]\n")
-    profile_x, profile_y = rib.profile
-    n_pts = len(profile_x)
-    for n_id in range(n_pts - 1):
-        px, py = profile_x[n_id], profile_y[n_id]
-        grid_id = n_id + rib.ids.point_start
+    px, py = rib.unique_profile()
+    for k in range(len(px)):
+        cmds.append(_grid_cmd(rib.ids.point_start + k, px[k], py[k], z))
+
+    # --- Inner contour grid points (one consecutive ID block per loop) ---
+    loops = [loop for ls in rib.section_loops().values() for loop in ls]
+    inner_profiles = rib.section_inner_profiles()
+    inner_ranges: list[tuple[int, int] | None] = []
+    inner_id = rib.ids.inner_point_start
+    for profile in inner_profiles:
+        if profile is None:
+            inner_ranges.append(None)
+            continue
+        ix, iy = profile
+        first_inner_id = inner_id
+        for k in range(len(ix) - 1):  # skip closing duplicate
+            cmds.append(_grid_cmd(inner_id, ix[k], iy[k], z))
+            inner_id += 1
+        inner_ranges.append((first_inner_id, inner_id - 1))
+
+    # --- PWL curves and trimmed surface per loop ---
+    cmds.append("STRING asm_create_line_pwl_created_ids[VIRTUAL]\n")
+    for loop, id_range in zip(loops, inner_ranges):
+        surface_counter += 1
+        n_outer_curves = len(loop)  # closed PWL: one segment per point
         cmds.append(
-            f'asm_const_grid_xyz("{grid_id:<7.0f}",'
-            f'"[{px:<7.4f} {py:<7.4f} {rib.span_position:<7.4f}]", '
-            f'"Coord 0", asm_create_grid_xyz_created_ids) \n'
+            f'asm_const_line_pwl( "1", '
+            f'"{_local_ids_to_pwl_str(loop, rib.ids.point_start)}", '
+            f"asm_create_line_pwl_created_ids )\n"
         )
 
-    # --- Inner contour grid points (if hollow rib) ---
-    # Each section's inner contour gets consecutive IDs starting from
-    # inner_point_start.  Track the ID ranges per section for PWL curves.
-    inner_section_ids: list[tuple[int, int] | None] = []  # (first_id, last_id) or None
-    if rib.inner_profiles is not None:
-        inner_id = rib.ids.inner_point_start
-        for sec_idx, profile in enumerate(rib.inner_profiles):
-            if profile is None:
-                inner_section_ids.append(None)
-                continue
-            ix, iy = profile
-            n_inner = len(ix) - 1  # skip closing duplicate
-            first_inner_id = inner_id
-            for k in range(n_inner):
-                cmds.append(
-                    f'asm_const_grid_xyz("{inner_id:<7.0f}",'
-                    f'"[{ix[k]:<7.4f} {iy[k]:<7.4f} '
-                    f'{rib.span_position:<7.4f}]", '
-                    f'"Coord 0", asm_create_grid_xyz_created_ids) \n'
-                )
-                inner_id += 1
-            inner_section_ids.append((first_inner_id, inner_id - 1))
-
-    # --- Inner-cut sub-sections (replaces standard LE/Box/TE surfaces) ---
-    if rib.cut_sections is not None:
-        # Export inner contour grid points for each sub-section (if requested).
-        # IDs are allocated sequentially from inner_point_start, same scheme as
-        # hollow ribs (the two features are mutually exclusive).
-        cut_inner_id_ranges: list[tuple[int, int] | None] = []
-        if rib.cut_inner_profiles is not None:
-            inner_id = rib.ids.inner_point_start
-            for inner_prof in rib.cut_inner_profiles:
-                if inner_prof is None:
-                    cut_inner_id_ranges.append(None)
-                    continue
-                ix, iy = inner_prof
-                n_inner = len(ix) - 1  # skip closing duplicate
-                first_inner_id = inner_id
-                for k in range(n_inner):
-                    cmds.append(
-                        f'asm_const_grid_xyz("{inner_id:<7.0f}",'
-                        f'"[{ix[k]:<7.4f} {iy[k]:<7.4f} '
-                        f'{rib.span_position:<7.4f}]", '
-                        f'"Coord 0", asm_create_grid_xyz_created_ids) \n'
-                    )
-                    inner_id += 1
-                cut_inner_id_ranges.append((first_inner_id, inner_id - 1))
-
-        cmds.append("STRING asm_create_line_pwl_created_ids[VIRTUAL]\n")
-        sub_idx = 0
-        for _sec_name, subsections in rib.cut_sections.items():
-            for sub_local in subsections:
-                surface_counter += 1
-                pwl_str = _local_ids_to_pwl_str(sub_local, rib.ids.point_start)
-                # Number of segments = number of unique points in the sub-section
-                n_outer_curves = len(sub_local)
-                cmds.append(
-                    f'asm_const_line_pwl( "1", "{pwl_str}", '
-                    f"asm_create_line_pwl_created_ids )\n"
-                )
-
-                # Inner boundary PWL curve (if offset_polygon was applied)
-                inner_curves_field = ""
-                if cut_inner_id_ranges and sub_idx < len(cut_inner_id_ranges):
-                    id_range = cut_inner_id_ranges[sub_idx]
-                    if id_range is not None:
-                        first_id, last_id = id_range
-                        n_inner_curves = last_id - first_id + 1
-                        inner_curve_start = n_outer_curves + 1
-                        inner_range_str = (
-                            f"{first_id}:{last_id}"
-                            if first_id != last_id
-                            else str(first_id)
-                        )
-                        cmds.append(
-                            f'asm_const_line_pwl( "{inner_curve_start}", '
-                            f'"Point {inner_range_str} {first_id}", '
-                            f"asm_create_line_pwl_created_ids )\n"
-                        )
-                        inner_end = n_outer_curves + n_inner_curves
-                        inner_curves_field = (
-                            f"Curve {inner_curve_start}:{inner_end}"
-                        )
-
-                cmds.append("STRING sgm_surface_trimmed__created_id[VIRTUAL]\n")
-                cmds.append(
-                    f'sgm_create_surface_trimmed_v1( "{surface_counter}", '
-                    f'"Curve 1:{n_outer_curves}", '
-                    f'"{inner_curves_field}", "", '
-                    f"TRUE, TRUE, TRUE, TRUE, sgm_surface_trimmed__created_id )\n"
-                )
-                cmds.append(
-                    f'ga_group_entity_add( "{GROUP_RIBS}", '
-                    f'"Surface {surface_counter}" )\n'
-                )
-                sub_idx += 1
-        return cmds, surface_counter
-
-    # --- PWL curves and trimmed surfaces per spar section ---
-    cmds.append("STRING asm_create_line_pwl_created_ids[VIRTUAL]\n")
-    spar_ids = rib.spar_ids
-    n_spar_halves = len(spar_ids) // 2  # e.g. 2 spars → 4 ids → 2
-
-    id_start = rib.ids.point_start
-    id_end = rib.ids.point_end
-
-    for section in range(n_spar_halves + 1):
-        surface_counter += 1
-
-        # --- Outer boundary PWL curve ---
-        if section == 0:
-            # Leading-edge section: from start around to first/last spar
-            cmds.append(
-                f'asm_const_line_pwl( "1", '
-                f'"Point {id_start:.0f}:{spar_ids[0]:.0f} '
-                f"{spar_ids[-1]:.0f}:{id_end:.0f} "
-                f'{id_start:.0f}", '
-                f"asm_create_line_pwl_created_ids )\n"
-            )
-            n_outer_curves = spar_ids[0] - id_start + id_end - spar_ids[-1] + 2
-
-        elif section == n_spar_halves:
-            # Last (trailing-edge) section between the two inner spar points
-            cmds.append(
-                f'asm_const_line_pwl( "1", '
-                f'"Point {spar_ids[section - 1]:.0f}:{spar_ids[section]:.0f} '
-                f'{spar_ids[section - 1]:.0f} ", '
-                f"asm_create_line_pwl_created_ids )\n"
-            )
-            n_outer_curves = spar_ids[section] - spar_ids[section - 1] + 1
-
-        else:
-            i1 = section - 1
-            i2 = section
-            i3 = len(spar_ids) - 1 - i2
-            i4 = len(spar_ids) - 1 - i1
-            cmds.append(
-                f'asm_const_line_pwl( "1", '
-                f'"Point {spar_ids[i1]:.0f}:{spar_ids[i2]:.0f} '
-                f"{spar_ids[i3]:.0f}:{spar_ids[i4]:.0f} "
-                f'{spar_ids[i1]:.0f}", '
-                f"asm_create_line_pwl_created_ids )\n"
-            )
-            n_outer_curves = (
-                spar_ids[i2] - spar_ids[i1]
-                + spar_ids[i4] - spar_ids[i3]
-                + 2
-            )
-
-        # --- Inner boundary PWL curve (hollow rib) ---
         inner_curves_field = ""
-        if inner_section_ids and inner_section_ids[section] is not None:
-            first_id, last_id = inner_section_ids[section]
+        if id_range is not None:
+            first_id, last_id = id_range
             n_inner_curves = last_id - first_id + 1
-            # Start inner curve IDs right after the outer curves
             inner_curve_start = n_outer_curves + 1
+            inner_range_str = (
+                f"{first_id}:{last_id}" if first_id != last_id else str(first_id)
+            )
             cmds.append(
                 f'asm_const_line_pwl( "{inner_curve_start}", '
-                f'"Point {first_id:.0f}:{last_id:.0f} '
-                f'{first_id:.0f}", '
+                f'"Point {inner_range_str} {first_id}", '
                 f"asm_create_line_pwl_created_ids )\n"
             )
             inner_end = n_outer_curves + n_inner_curves

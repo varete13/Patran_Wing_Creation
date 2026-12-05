@@ -1,19 +1,24 @@
-"""Generate JSON config files for all example wing configurations.
+"""Generate the unified demo-wing config file.
 
-Run this script whenever you change parameters.  It writes one JSON file per
-wing variant into the ``configs/`` directory so that ``main.py`` can load them
-without any hardcoded Wing() calls.
+Run this script whenever you change parameters.  It writes a single
+``configs/wing_demos.json`` containing all wing variants as a dict keyed by
+wing name.  Use ``Wing.from_demos(name)`` to load them.
 
 Usage::
 
-    python generate_configs.py
+    python scripts/generate_configs.py
 """
-import numpy as np
+import sys
 from pathlib import Path
 
-from perfilador import NACAAirfoil, Wing
+import numpy as np
 
-CONFIGS = Path("configs")
+# Allow running without ``pip install -e .``
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from perfilador import NACAAirfoil, Wing  # noqa: E402
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 CONFIGS.mkdir(exist_ok=True)
 
 # ---------------------------------------------------------------------------
@@ -155,12 +160,14 @@ configs: dict[str, Wing] = {
         **BASE,
     ),
 
-    # Megalodo — same as wing_cuts_hollow_var with a fixed 50-point skin
-    "megalodo": Wing(
+    # Same as wing_cuts_hollow_var, but with a finer skin resolution.
+    # Cut pair rescaled for n_skin_points=50 (LE section boundaries shift
+    # with resolution; (2, 43) was only valid for n_skin_points=25).
+    "wing_cuts_hollow_var_fine": Wing(
         airfoil=NACAAirfoil("6412"),
         n_skin_points=50,
         point_spacing="cosine",
-        inner_cuts=[(3, 85)],                   # (2, 43) remapped to 50 skin points
+        inner_cuts=[(4, 88)],
         cut_wall_thickness={
             0:    [0.18, 0.15, 0.12],           # root
             span: [0.08, 0.06, 0.05],           # tip
@@ -170,11 +177,14 @@ configs: dict[str, Wing] = {
 }
 
 # ---------------------------------------------------------------------------
-# Save to configs/
+# Save unified file
 # ---------------------------------------------------------------------------
-for name, wing in configs.items():
-    path = CONFIGS / f"{name}.json"
-    wing.to_json(path)
-    print(f"  saved  {path}")
+import json
 
-print(f"\n{len(configs)} configs written to {CONFIGS}/")
+demos_path = CONFIGS / "wing_demos.json"
+unified = {name: wing.to_dict() for name, wing in configs.items()}
+with open(demos_path, "w", encoding="utf-8") as fh:
+    json.dump(unified, fh, indent=2)
+
+print(f"  saved  {demos_path}  ({len(configs)} wings)")
+print(f"\nLoad with:  Wing.from_demos('wing_const')")

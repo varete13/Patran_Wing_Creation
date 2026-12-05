@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
+import pathlib
 from typing import Literal
 
 import numpy as np
@@ -11,6 +13,7 @@ from .airfoil import NACAAirfoil
 from .fea_props import FEAProperties
 from .id_manager import IDManager, IDScheme
 from .rib import Rib
+from .wing_config import WingConfig
 
 
 @dataclasses.dataclass
@@ -76,146 +79,51 @@ class EntitySummary:
 class Wing:
     """Parametric wing defined by spanwise distributions.
 
-    Parameters
-    ----------
-    airfoil : NACAAirfoil or None
-        Single airfoil used at every station.  Mutually exclusive with
-        *airfoil_distribution*.
-    airfoil_distribution : dict[float, str] or None
-        ``{y_station: naca_code, ...}`` — NACA parameters are linearly
-        interpolated between stations so the profile transitions smoothly
-        along the span.
-    wall_thickness : list[float] or dict[float, list[float]] or None
-        Wall thickness per section (LE → TE).  A ``list`` applies the same
-        thicknesses to every rib; a ``dict`` maps ``y_station`` keys to
-        per-section lists and the values are interpolated along the span.
-        ``None`` → solid ribs (default).
-    span : float
-        Semi-span in metres.
-    n_ribs : int
-        Number of evenly-spaced rib stations from root to tip.
-    spar_positions, stringer_positions : list / array
-        Chordwise structural positions as fractions of chord (0–1).
-    chord_distribution, offset_distribution, twist_distribution,
-    elevation_distribution : tuple[list, list]
-        ``(y_stations, values)`` pairs fed to ``scipy.interpolate.interp1d``.
-    n_skin_points : int
-        Discretisation points per airfoil surface side.
-    point_spacing : str
-        ``"uniform"`` or ``"cosine"``.  Cosine spacing clusters points near
-        the leading and trailing edges where curvature is highest.
-    min_point_spacing : float or None
-        Minimum physical distance (m) between consecutive profile points.
-        Points that would be closer than this at the smallest chord station
-        are removed.  Set to ``None`` to disable.  Default ``0.005``.
+    All parameters live in a :class:`~perfilador.wing_config.WingConfig`
+    (validated, immutable, serialisable).  A ``Wing`` can be built either
+    from a config or from the same keyword arguments::
+
+        Wing(cfg)                       # from a WingConfig
+        Wing(span=35.0, n_ribs=10, ...) # kwargs → WingConfig(**kwargs)
+
+    See :class:`WingConfig` for the description of every parameter.  The
+    geometry (ribs, IDs) is built once in the constructor; to change a
+    parameter build a new wing, e.g.
+    ``Wing(dataclasses.replace(wing.config, n_ribs=12))``.
     """
 
-    def __init__(
-        self,
-        span: float,
-        n_ribs: int,
-        spar_positions: list[float],
-        stringer_positions,
-        chord_distribution: tuple[list[float], list[float]],
-        offset_distribution: tuple[list[float], list[float]],
-        twist_distribution: tuple[list[float], list[float]],
-        elevation_distribution: tuple[list[float], list[float]],
-        airfoil: NACAAirfoil | None = None,
-        airfoil_distribution: dict[float, str] | None = None,
-        n_skin_points: int = 100,
-        point_spacing: Literal["uniform", "cosine"] = "uniform",
-        min_point_spacing: float | None = 0.005,
-        wall_thickness: list[float] | dict[float, list[float]] | None = None,
-        inner_cuts: list[tuple[int, int]] | dict[int, list[tuple[int, int]]] | None = None,
-        cut_wall_thickness: list[float] | dict[float, list[float]] | None = None,
-        wall_thickness_kind: Literal["linear", "quadratic", "cubic", "previous", "next"] = "linear",
-        cut_wall_thickness_kind: Literal["linear", "quadratic", "cubic", "previous", "next"] = "linear",
-        fea_properties: FEAProperties | None = None,
-    ) -> None:
-        if airfoil is None and airfoil_distribution is None:
-            raise ValueError("Provide either 'airfoil' or 'airfoil_distribution'")
-        if airfoil is not None and airfoil_distribution is not None:
-            raise ValueError(
-                "'airfoil' and 'airfoil_distribution' are mutually exclusive"
+    def __init__(self, config: WingConfig | None = None, /, **kwargs) -> None:
+        if config is None:
+            config = WingConfig(**kwargs)
+        elif kwargs:
+            raise TypeError(
+                "Pass either a WingConfig or keyword parameters, not both "
+                f"(got extra {sorted(kwargs)})"
             )
-
-        # ---- snapshot of original parameters for serialisation ----
-        self._params: dict = {
-            "span": span,
-            "n_ribs": n_ribs,
-            "spar_positions": list(spar_positions),
-            "stringer_positions": np.asarray(stringer_positions).tolist(),
-            "chord_distribution":     (list(chord_distribution[0]),     list(chord_distribution[1])),
-            "offset_distribution":    (list(offset_distribution[0]),    list(offset_distribution[1])),
-            "twist_distribution":     (list(twist_distribution[0]),     list(twist_distribution[1])),
-            "elevation_distribution": (list(elevation_distribution[0]), list(elevation_distribution[1])),
-            "airfoil":              airfoil.designation if airfoil is not None else None,
-            "airfoil_distribution": airfoil_distribution,
-            "n_skin_points":        n_skin_points,
-            "point_spacing":        point_spacing,
-            "min_point_spacing":    min_point_spacing,
-            "wall_thickness":       wall_thickness,
-            "inner_cuts":           inner_cuts,
-            "cut_wall_thickness":   cut_wall_thickness,
-            "wall_thickness_kind":  wall_thickness_kind,
-            "cut_wall_thickness_kind": cut_wall_thickness_kind,
-            "fea_properties": fea_properties.to_dict() if fea_properties is not None else None,
-        }
-
-        self.fea_properties = fea_properties
-        self.span = span
-        self.n_ribs = n_ribs
-        self.spar_positions = spar_positions
-        self.stringer_positions = np.asarray(stringer_positions)
-        self.point_spacing = point_spacing
-        self.min_point_spacing = min_point_spacing
+        elif not isinstance(config, WingConfig):
+            raise TypeError(
+                f"config must be a WingConfig, got {type(config).__name__}"
+            )
+        self._config = config
+        cfg = config
+        n_sections = cfg.n_sections
 
         # Wall thickness: list → constant, dict → interpolated along span
-        n_sections = len(spar_positions) + 1
-        if isinstance(wall_thickness, dict):
-            y_stations = sorted(wall_thickness.keys())
-            thicknesses = [wall_thickness[y] for y in y_stations]
-            if any(len(t) != n_sections for t in thicknesses):
-                raise ValueError(
-                    f"Each entry in wall_thickness must have "
-                    f"{n_sections} values (one per section)"
-                )
-            self._wt_interps = [
-                interp1d(y_stations, [t[i] for t in thicknesses], kind=wall_thickness_kind)
-                for i in range(n_sections)
-            ]
-            self.wall_thickness = None
-        else:
-            self._wt_interps = None
-            self.wall_thickness = wall_thickness
-
-        # Cut wall thickness: list → constant, dict → interpolated along span
-        if isinstance(cut_wall_thickness, dict):
-            y_stations = sorted(cut_wall_thickness.keys())
-            thicknesses = [cut_wall_thickness[y] for y in y_stations]
-            if any(len(t) != n_sections for t in thicknesses):
-                raise ValueError(
-                    f"Each entry in cut_wall_thickness must have "
-                    f"{n_sections} values (one per section)"
-                )
-            self._cwt_interps = [
-                interp1d(y_stations, [t[i] for t in thicknesses], kind=cut_wall_thickness_kind)
-                for i in range(n_sections)
-            ]
-            self.cut_wall_thickness = None
-        else:
-            self._cwt_interps = None
-            self.cut_wall_thickness = cut_wall_thickness
+        self._wt_const, self._wt_interps = self._thickness_interps(
+            cfg.wall_thickness, cfg.wall_thickness_kind, n_sections
+        )
+        self._cwt_const, self._cwt_interps = self._thickness_interps(
+            cfg.cut_wall_thickness, cfg.cut_wall_thickness_kind, n_sections
+        )
 
         # Airfoil distribution along the span
-        if airfoil is not None:
-            self._airfoil_const = airfoil
+        if cfg.airfoil is not None:
+            self._airfoil_const = cfg.airfoil
             self._airfoil_interp = None
         else:
             self._airfoil_const = None
-            y_stations = sorted(airfoil_distribution.keys())
-            codes = [airfoil_distribution[y] for y in y_stations]
-            profiles = [NACAAirfoil(c) for c in codes]
+            y_stations = list(cfg.airfoil_distribution.keys())
+            profiles = [NACAAirfoil(c) for c in cfg.airfoil_distribution.values()]
             self._airfoil_interp = {
                 "m": interp1d(y_stations, [p.max_camber for p in profiles]),
                 "p": interp1d(y_stations, [p.camber_position for p in profiles]),
@@ -223,76 +131,112 @@ class Wing:
             }
 
         # Spanwise interpolation functions (instance-owned, not class-level)
-        self.chord_at = interp1d(*chord_distribution)
-        self.offset_at = interp1d(*offset_distribution)
-        self.twist_at = interp1d(*twist_distribution)
-        self.elevation_at = interp1d(*elevation_distribution)
+        self.chord_at = interp1d(*cfg.chord_distribution)
+        self.offset_at = interp1d(*cfg.offset_distribution)
+        self.twist_at = interp1d(*cfg.twist_distribution)
+        self.elevation_at = interp1d(*cfg.elevation_distribution)
 
         # Build chordwise stations and enforce Patran min-spacing
-        x_stations = self._build_x_stations(n_skin_points, point_spacing)
-        if min_point_spacing is not None:
-            rib_ys = np.linspace(0, span, n_ribs)
+        x_stations = self._build_x_stations(cfg.n_skin_points, cfg.point_spacing)
+        rib_ys = np.linspace(0, cfg.span, cfg.n_ribs)
+        if cfg.min_point_spacing is not None:
             min_chord = float(np.min([self.chord_at(y) for y in rib_ys]))
             x_stations = self._filter_min_spacing(
-                x_stations, min_chord, min_point_spacing
+                x_stations, min_chord, cfg.min_point_spacing
             )
         self._x_stations = x_stations
-        self.n_skin_points = len(x_stations)
+        self._n_skin_points = len(x_stations)
 
         # ID allocation (uses effective n_skin_points after filtering)
+        cuts = cfg.inner_cuts_per_rib()
         has_inner = (
-            wall_thickness is not None
-            or cut_wall_thickness is not None
-        )
-        # Normalise inner_cuts to a per-rib dict of local index pairs
-        if isinstance(inner_cuts, list):
-            _ic: dict[int, list[tuple[int, int]]] | None = {
-                i: list(inner_cuts) for i in range(n_ribs)
-            }
-        elif inner_cuts is not None:
-            _ic = inner_cuts
-        else:
-            _ic = None
-
-        n_cuts_per_rib = (
-            len(inner_cuts) if isinstance(inner_cuts, list)
-            else max(len(v) for v in inner_cuts.values()) if inner_cuts
-            else 0
+            cfg.wall_thickness is not None or cfg.cut_wall_thickness is not None
         )
         self._id_manager = IDManager(
-            n_ribs, self.n_skin_points, len(spar_positions),
+            cfg.n_ribs, self._n_skin_points, len(cfg.spar_positions),
             has_inner=has_inner,
-            n_cuts_per_rib=n_cuts_per_rib,
+            n_cuts_per_rib=max((len(v) for v in cuts.values()), default=0),
         )
 
         # Build ribs
+        stringer_positions = np.asarray(cfg.stringer_positions)
         self.ribs: list[Rib] = []
-        for i, y in enumerate(np.linspace(0, span, n_ribs)):
-            rib_ids = self._id_manager.allocate_rib()
-
-            cut_pairs_local: list[tuple[int, int]] | None = (
-                list(_ic[i]) if _ic and i in _ic else None
-            )
-
+        for i, y in enumerate(rib_ys):
+            y = float(y)
             self.ribs.append(
                 Rib(
-                    span_position=float(y),
-                    airfoil=self.airfoil_at(float(y)),
+                    span_position=y,
+                    airfoil=self.airfoil_at(y),
                     chord=float(self.chord_at(y)),
                     offset=float(self.offset_at(y)),
                     twist=float(self.twist_at(y)),
                     elevation=float(self.elevation_at(y)),
-                    spar_positions=spar_positions,
-                    stringer_positions=self.stringer_positions,
-                    ids=rib_ids,
+                    spar_positions=cfg.spar_positions,
+                    stringer_positions=stringer_positions,
+                    ids=self._id_manager.allocate_rib(),
                     x_stations=x_stations,
-                    wall_thickness=self.wall_thickness_at(float(y)),
-                    cut_pairs=cut_pairs_local,
-                    cut_wall_thickness=self.cut_wall_thickness_at(float(y)),
+                    wall_thickness=self.wall_thickness_at(y),
+                    cut_pairs=cuts.get(i) or None,
+                    cut_wall_thickness=self.cut_wall_thickness_at(y),
                 )
             )
 
         logging.debug("Wing entity summary:\n%s", self.summary())
+
+    @staticmethod
+    def _thickness_interps(value, kind: str, n_sections: int):
+        """Return ``(constant_list, None)`` or ``(None, [interp per section])``."""
+        if isinstance(value, dict):
+            y_stations = list(value.keys())
+            thicknesses = list(value.values())
+            return None, [
+                interp1d(y_stations, [t[i] for t in thicknesses], kind=kind)
+                for i in range(n_sections)
+            ]
+        return value, None
+
+    # ------------------------------------------------------------------
+    # Read-only views of the configuration
+    # ------------------------------------------------------------------
+
+    @property
+    def config(self) -> WingConfig:
+        """The (immutable) configuration this wing was built from."""
+        return self._config
+
+    @property
+    def span(self) -> float:
+        return self._config.span
+
+    @property
+    def n_ribs(self) -> int:
+        return self._config.n_ribs
+
+    @property
+    def spar_positions(self) -> list[float]:
+        return list(self._config.spar_positions)
+
+    @property
+    def stringer_positions(self) -> np.ndarray:
+        return np.asarray(self._config.stringer_positions)
+
+    @property
+    def point_spacing(self) -> str:
+        return self._config.point_spacing
+
+    @property
+    def min_point_spacing(self) -> float | None:
+        return self._config.min_point_spacing
+
+    @property
+    def fea_properties(self) -> FEAProperties | None:
+        return self._config.fea_properties
+
+    @property
+    def n_skin_points(self) -> int:
+        """Effective points per surface side (after ``min_point_spacing``
+        filtering; may be lower than ``config.n_skin_points``)."""
+        return self._n_skin_points
 
     @staticmethod
     def _build_x_stations(n_points: int, spacing: str) -> np.ndarray:
@@ -321,134 +265,62 @@ class Wing:
         return np.array(kept)
 
     # ------------------------------------------------------------------
-    # JSON serialisation
+    # JSON serialisation (delegates to WingConfig)
     # ------------------------------------------------------------------
 
     def to_dict(self) -> dict:
-        """Return a JSON-serialisable dict of the Wing's construction parameters.
-
-        The returned dict can be passed to :meth:`from_dict` or written to
-        disk with :meth:`to_json` to fully reconstruct this wing later.
-        """
-        p = self._params
-
-        def _dist(t: tuple) -> dict:
-            return {"y": list(t[0]), "values": list(t[1])}
-
-        def _str_keys(d: dict | None) -> dict | None:
-            return None if d is None else {str(k): v for k, v in d.items()}
-
-        def _cuts(ic):
-            if ic is None:
-                return None
-            if isinstance(ic, list):
-                return [list(pair) for pair in ic]
-            return {str(k): [list(pair) for pair in pairs]
-                    for k, pairs in ic.items()}
-
-        return {
-            "span":               p["span"],
-            "n_ribs":             p["n_ribs"],
-            "spar_positions":     p["spar_positions"],
-            "stringer_positions": p["stringer_positions"],
-            "chord_distribution":     _dist(p["chord_distribution"]),
-            "offset_distribution":    _dist(p["offset_distribution"]),
-            "twist_distribution":     _dist(p["twist_distribution"]),
-            "elevation_distribution": _dist(p["elevation_distribution"]),
-            "airfoil":              p["airfoil"],
-            "airfoil_distribution": _str_keys(p["airfoil_distribution"]),
-            "n_skin_points":        p["n_skin_points"],
-            "point_spacing":        p["point_spacing"],
-            "min_point_spacing":    p["min_point_spacing"],
-            "wall_thickness":       _str_keys(p["wall_thickness"])
-                                    if isinstance(p["wall_thickness"], dict)
-                                    else p["wall_thickness"],
-            "inner_cuts":           _cuts(p["inner_cuts"]),
-            "cut_wall_thickness":   _str_keys(p["cut_wall_thickness"])
-                                    if isinstance(p["cut_wall_thickness"], dict)
-                                    else p["cut_wall_thickness"],
-            "wall_thickness_kind":     p["wall_thickness_kind"],
-            "cut_wall_thickness_kind": p["cut_wall_thickness_kind"],
-            "fea_properties":          p["fea_properties"],
-        }
+        """JSON-serialisable dict of the wing parameters
+        (``self.config.to_dict()``)."""
+        return self._config.to_dict()
 
     @classmethod
     def from_dict(cls, d: dict) -> "Wing":
-        """Create a :class:`Wing` from a dict produced by :meth:`to_dict`.
-
-        Parameters
-        ----------
-        d : dict
-            Dict as returned by :meth:`to_dict` or loaded from a JSON file.
-        """
-        def _tuple(v: dict) -> tuple:
-            return (v["y"], v["values"])
-
-        def _float_keys(v):
-            if v is None:
-                return None
-            if isinstance(v, dict):
-                return {float(k): val for k, val in v.items()}
-            return v  # already a list
-
-        def _cuts(v):
-            if v is None:
-                return None
-            if isinstance(v, list):
-                return [tuple(pair) for pair in v]
-            return {int(k): [tuple(p) for p in pairs]
-                    for k, pairs in v.items()}
-
-        airfoil_code = d.get("airfoil")
-        return cls(
-            span=d["span"],
-            n_ribs=d["n_ribs"],
-            spar_positions=d["spar_positions"],
-            stringer_positions=d["stringer_positions"],
-            chord_distribution=_tuple(d["chord_distribution"]),
-            offset_distribution=_tuple(d["offset_distribution"]),
-            twist_distribution=_tuple(d["twist_distribution"]),
-            elevation_distribution=_tuple(d["elevation_distribution"]),
-            airfoil=NACAAirfoil(airfoil_code) if airfoil_code is not None else None,
-            airfoil_distribution=_float_keys(d.get("airfoil_distribution")),
-            n_skin_points=d.get("n_skin_points", 100),
-            point_spacing=d.get("point_spacing", "uniform"),
-            min_point_spacing=d.get("min_point_spacing", 0.005),
-            wall_thickness=_float_keys(d.get("wall_thickness")),
-            inner_cuts=_cuts(d.get("inner_cuts")),
-            cut_wall_thickness=_float_keys(d.get("cut_wall_thickness")),
-            wall_thickness_kind=d.get("wall_thickness_kind", "linear"),
-            cut_wall_thickness_kind=d.get("cut_wall_thickness_kind", "linear"),
-            fea_properties=FEAProperties.from_dict(d["fea_properties"])
-                           if d.get("fea_properties") else None,
-        )
+        """Create a :class:`Wing` from a dict produced by :meth:`to_dict`."""
+        return cls(WingConfig.from_dict(d))
 
     def to_json(self, path) -> None:
-        """Serialise the Wing to a JSON file.
-
-        Parameters
-        ----------
-        path : str or Path
-            Destination file.  Created (or overwritten) if it exists.
-        """
-        import json
-        import pathlib
+        """Serialise the wing parameters to a JSON file."""
         with open(pathlib.Path(path), "w", encoding="utf-8") as fh:
             json.dump(self.to_dict(), fh, indent=2)
 
     @classmethod
     def from_json(cls, path) -> "Wing":
-        """Load a :class:`Wing` from a JSON file produced by :meth:`to_json`.
+        """Load a :class:`Wing` from a JSON file produced by :meth:`to_json`."""
+        with open(pathlib.Path(path), encoding="utf-8") as fh:
+            return cls.from_dict(json.load(fh))
+
+    @classmethod
+    def from_demos(cls, name: str, path=None) -> "Wing":
+        """Load a named demo wing from the unified ``wing_demos.json`` file.
 
         Parameters
         ----------
-        path : str or Path
-            Path to the JSON file.
+        name : str
+            Key within the demos file (e.g. ``"wing_const"``, ``"wing_hollow"``).
+        path : str or Path or None
+            Path to the unified demos JSON.  Defaults to
+            ``configs/wing_demos.json`` relative to the repository root.
+
+        Raises
+        ------
+        KeyError
+            If *name* is not found in the demos file.
         """
-        import json
-        import pathlib
+        if path is None:
+            path = pathlib.Path(__file__).parent.parent / "configs" / "wing_demos.json"
         with open(pathlib.Path(path), encoding="utf-8") as fh:
-            return cls.from_dict(json.load(fh))
+            demos = json.load(fh)
+        if name not in demos:
+            raise KeyError(
+                f"Wing '{name}' not found in {path}. "
+                f"Available: {sorted(demos)}"
+            )
+        return cls.from_dict(demos[name])
+
+    @classmethod
+    def from_config(cls, cfg: WingConfig) -> "Wing":
+        """Create a :class:`Wing` from a :class:`WingConfig` (same as ``Wing(cfg)``)."""
+        return cls(cfg)
 
     def wall_thickness_at(self, y: float) -> list[float] | None:
         """Return the wall thickness per section at spanwise station *y*.
@@ -459,7 +331,7 @@ class Wing:
         """
         if self._wt_interps is not None:
             return [float(interp(y)) for interp in self._wt_interps]
-        return self.wall_thickness  # may be None (solid) or a constant list
+        return self._wt_const  # may be None (solid) or a constant list
 
     def cut_wall_thickness_at(self, y: float) -> list[float] | None:
         """Return the cut wall thickness per section at spanwise station *y*.
@@ -470,7 +342,7 @@ class Wing:
         """
         if self._cwt_interps is not None:
             return [float(interp(y)) for interp in self._cwt_interps]
-        return self.cut_wall_thickness  # may be None or a constant list
+        return self._cwt_const  # may be None or a constant list
 
     def airfoil_at(self, y: float) -> NACAAirfoil:
         """Return the airfoil at spanwise station *y*.
@@ -600,34 +472,11 @@ class Wing:
             point_spacing=point_spacing,
         )
 
-        px, py = rib.profile
-        if np.allclose(px[0], px[-1]) and np.allclose(py[0], py[-1]):
-            px, py = px[:-1], py[:-1]
-        n = len(px)
-
-        # Section boundary indices (mirrors _apply_cuts logic)
+        px, py = rib.unique_profile()
         n_spars = len(spar_positions)
-        ps = rib.ids.point_start
-        upper_idx = [sid - ps for sid in rib.spar_ids[:n_spars]]
-        lower_idx = [sid - ps for sid in rib.spar_ids[n_spars:]]
-
-        le_idx = list(range(0, upper_idx[0] + 1)) + list(range(lower_idx[-1], n))
-        box_idx = [
-            list(range(upper_idx[j], upper_idx[j + 1] + 1))
-            + list(range(lower_idx[n_spars - 2 - j], lower_idx[n_spars - 1 - j] + 1))
-            for j in range(n_spars - 1)
-        ]
-        te_idx = list(range(upper_idx[-1], lower_idx[0] + 1))
-
-        if n_spars == 1:
-            sec_names = ["LE", "TE"]
-            sec_indices = [le_idx, te_idx]
-        elif n_spars == 2:
-            sec_names = ["LE", "Box", "TE"]
-            sec_indices = [le_idx, box_idx[0], te_idx]
-        else:
-            sec_names = ["LE"] + [f"Box{k + 1}" for k in range(n_spars - 1)] + ["TE"]
-            sec_indices = [le_idx] + box_idx + [te_idx]
+        loops = rib.section_loops(cuts=False)
+        sec_names = list(loops)
+        sec_indices = [ls[0] for ls in loops.values()]
 
         sec_colors = ["#2196F3", "#4CAF50", "#FF5722", "#9C27B0", "#FF9800"]
 

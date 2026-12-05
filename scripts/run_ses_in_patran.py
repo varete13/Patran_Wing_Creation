@@ -6,8 +6,8 @@ Flow:
   3. Exit early once no popups appear for --idle seconds.
 
 Usage:
-    python run_ses_in_patran.py wing_constant_profile.ses.01
-    python run_ses_in_patran.py wing_cosine_spacing.ses.01 --timeout 180
+    python scripts/run_ses_in_patran.py wing_constant_profile.ses.01
+    python scripts/run_ses_in_patran.py wing_cosine_spacing.ses.01 --timeout 180
 """
 from __future__ import annotations
 

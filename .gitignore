@@ -1,5 +1,24 @@
-*.ses.01
-*.json
-*.txt
+# Generated outputs (written to the repo root by main.py / scripts)
+/*.ses.01
+/*.ses
+/*.bdf
+/*.png
 *.log
-*.bdf
+*.f06
+*.f04
+*.op2
+*.xdb
+*.h5
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+
+# Editor / local tool settings
+.vscode/
+.claude/settings.local.json
