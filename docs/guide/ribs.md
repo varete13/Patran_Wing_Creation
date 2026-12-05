@@ -92,3 +92,15 @@ Wing.section_map_plot(
 )
 plt.show()
 ```
+
+### Cuts in x/c
+
+`inner_cuts_xc` defines the same cuts in chord fractions,
+`(x/c on the upper surface, x/c on the lower surface)`, so they do not move
+when `n_skin_points` changes.  With `exact_structure_stations=True` the cut
+lands exactly at those positions; otherwise it snaps to the nearest node.
+
+```python
+wing = Wing(..., inner_cuts_xc=[(0.08, 0.12)], exact_structure_stations=True)
+wing = Wing(..., inner_cuts_xc={0: [(0.1, 0.1)], 2: [(0.4, 0.45)]})  # per rib
+```

@@ -35,6 +35,7 @@ nav:
       - Wing geometry: guide/wing-geometry.md
       - Hollow ribs & inner cuts: guide/ribs.md
       - Exports (SES / BDF): guide/exports.md
+      - Property zones: guide/zones.md
       - Nastran ID scheme: guide/ids.md
       - JSON & logging: guide/serialisation.md
   - Architecture: architecture.md

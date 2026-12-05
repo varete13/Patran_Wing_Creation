@@ -25,11 +25,14 @@ model.select(component="spar", spar=1)              # rear-spar webs
 model.element_counts()   # {'CQUAD4:rib': …, 'CQUAD4:skin': …, 'CBAR:stringer': …}
 ```
 
+Selector values can be a scalar, a list (any of) or a `{"min": …, "max": …}`
+range: `model.select(component="skin", bay={"max": 2}, section=["LE", "Box"])`.
+
 | Component | Element | PID | Tags |
 |-----------|---------|-----|------|
 | `rib` | CQUAD4 | 1 | `rib`, `section`, `sub`, `layer` |
 | `spar` | CQUAD4 | 2 | `bay`, `spar`, `span_div` |
-| `skin` | CQUAD4 | 3 | `bay`, `span_div`, `surface` (upper/lower), `section` |
+| `skin` | CQUAD4 | 3 | `bay`, `span_div`, `segment`, `surface` (upper/lower), `section` |
 | `stringer` | CBAR | 4 | `bay`, `stringer`, `span_div` |
 
 The SES file writes four Patran groups:
@@ -40,3 +43,4 @@ The SES file writes four Patran groups:
 | `Tramos_Largueros` | Spar lines and panels |
 | `Tramos_Largerillos` | Stringer lines |
 | `Secciones_Piel` | Skin quad-panel surfaces |
+| `Zona_<name>` | One per [property zone](zones.md) |
