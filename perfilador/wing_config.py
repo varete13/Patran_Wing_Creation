@@ -66,14 +66,21 @@ def _thickness(value, n_sections: int, name: str):
     return out
 
 
-def _pairs(pairs, where: str) -> list[tuple[int, int]]:
+def _pairs(pairs, where: str, name: str = "inner_cuts", conv=int) -> list[tuple]:
     out = []
     for p in pairs:
         p = tuple(p)
         if len(p) != 2:
-            raise ValueError(f"inner_cuts{where}: each cut must be a pair, got {p!r}")
-        out.append((int(p[0]), int(p[1])))
+            raise ValueError(f"{name}{where}: each cut must be a pair, got {p!r}")
+        out.append((conv(p[0]), conv(p[1])))
     return out
+
+
+def _xc(v) -> float:
+    v = float(v)
+    if not 0.0 < v < 1.0:
+        raise ValueError(f"inner_cuts_xc: x/c values must be in (0, 1), got {v}")
+    return v
 
 
 # ---------------------------------------------------------------------------
@@ -124,6 +131,16 @@ class WingConfig:
     inner_cuts : list[tuple[int, int]] or dict[int, list[tuple[int, int]]] or None
         Local-index pairs that split rib sections into sub-sections.  A list
         applies to every rib; a dict maps rib index → pairs.
+    inner_cuts_xc : list[tuple[float, float]] or dict[int, list[...]] or None
+        Inner cuts defined in chord fractions ``(x/c on the upper surface,
+        x/c on the lower surface)`` instead of profile indices, so they do
+        not move when the discretisation changes.  Mutually exclusive with
+        *inner_cuts*.
+    exact_structure_stations : bool
+        Insert the spar, stringer and x/c-cut positions into the chordwise
+        stations so the structure lands exactly on profile nodes (instead
+        of snapping to the nearest one).  Nearby stations closer than
+        ``min_point_spacing`` are removed.  Default ``False`` (legacy).
     cut_wall_thickness : list[float] or dict[float, list[float]] or None
         Wall thickness for cut sub-sections.
     wall_thickness_kind, cut_wall_thickness_kind : str
@@ -151,6 +168,8 @@ class WingConfig:
     min_point_spacing:      float | None = 0.005
     wall_thickness:         list[float] | dict[float, list[float]] | None = None
     inner_cuts:             list[tuple[int, int]] | dict[int, list[tuple[int, int]]] | None = None
+    inner_cuts_xc:          list[tuple[float, float]] | dict[int, list[tuple[float, float]]] | None = None
+    exact_structure_stations: bool = False
     cut_wall_thickness:     list[float] | dict[float, list[float]] | None = None
     wall_thickness_kind:    str = "linear"
     cut_wall_thickness_kind: str = "linear"
@@ -296,23 +315,29 @@ class WingConfig:
         self._set("cut_wall_thickness",
                   _thickness(self.cut_wall_thickness, n_sections, "cut_wall_thickness"))
 
-        # --- inner cuts ---
-        if self.inner_cuts is not None:
-            if isinstance(self.inner_cuts, dict):
+        # --- inner cuts (profile indices or chord fractions) ---
+        if self.inner_cuts is not None and self.inner_cuts_xc is not None:
+            raise ValueError("Provide inner_cuts= or inner_cuts_xc=, not both")
+        for name, conv in (("inner_cuts", int), ("inner_cuts_xc", _xc)):
+            value = getattr(self, name)
+            if value is None:
+                continue
+            if isinstance(value, dict):
                 cuts = {}
-                for k, pairs in self.inner_cuts.items():
+                for k, pairs in value.items():
                     rib = int(k)
                     if not 0 <= rib < self.n_ribs:
                         raise ValueError(
-                            f"inner_cuts: rib index {rib} out of range "
+                            f"{name}: rib index {rib} out of range "
                             f"[0, {self.n_ribs - 1}]"
                         )
-                    cuts[rib] = _pairs(pairs, f"[{rib}]")
-                self._set("inner_cuts", dict(sorted(cuts.items())))
+                    cuts[rib] = _pairs(pairs, f"[{rib}]", name, conv)
+                self._set(name, dict(sorted(cuts.items())))
             else:
-                self._set("inner_cuts", _pairs(self.inner_cuts, ""))
+                self._set(name, _pairs(value, "", name, conv))
+        self._set("exact_structure_stations", bool(self.exact_structure_stations))
 
-        if self.inner_cuts and self.wall_thickness is not None:
+        if (self.inner_cuts or self.inner_cuts_xc) and self.wall_thickness is not None:
             # Cut sub-sections replace the standard sections, so the
             # per-section cavity would silently be dropped on cut ribs.
             raise ValueError(
@@ -339,13 +364,28 @@ class WingConfig:
             return list(self.rib_stations)
         return [float(y) for y in np.linspace(0.0, self.span, self.n_ribs)]
 
+    def _per_rib(self, value) -> dict[int, list[tuple]]:
+        if value is None:
+            return {}
+        if isinstance(value, dict):
+            return {k: list(v) for k, v in value.items()}
+        return {i: list(value) for i in range(self.n_ribs)}
+
     def inner_cuts_per_rib(self) -> dict[int, list[tuple[int, int]]]:
         """``inner_cuts`` expanded to ``{rib_index: pairs}`` (empty if none)."""
-        if self.inner_cuts is None:
-            return {}
-        if isinstance(self.inner_cuts, dict):
-            return {k: list(v) for k, v in self.inner_cuts.items()}
-        return {i: list(self.inner_cuts) for i in range(self.n_ribs)}
+        return self._per_rib(self.inner_cuts)
+
+    def inner_cuts_xc_per_rib(self) -> dict[int, list[tuple[float, float]]]:
+        """``inner_cuts_xc`` expanded to ``{rib_index: (x_upper, x_lower)}``."""
+        return self._per_rib(self.inner_cuts_xc)
+
+    def structure_xc(self) -> list[float]:
+        """Chord fractions that :attr:`exact_structure_stations` inserts."""
+        xs = set(self.spar_positions) | set(self.stringer_positions)
+        for pairs in self.inner_cuts_xc_per_rib().values():
+            for xu, xl in pairs:
+                xs.update((xu, xl))
+        return sorted(xs)
 
     # ------------------------------------------------------------------
     # Serialisation
@@ -389,6 +429,8 @@ class WingConfig:
             "min_point_spacing":      self.min_point_spacing,
             "wall_thickness":         _str_keys(self.wall_thickness),
             "inner_cuts":             _cuts(self.inner_cuts),
+            "inner_cuts_xc":          _cuts(self.inner_cuts_xc),
+            "exact_structure_stations": self.exact_structure_stations,
             "cut_wall_thickness":     _str_keys(self.cut_wall_thickness),
             "wall_thickness_kind":    self.wall_thickness_kind,
             "cut_wall_thickness_kind": self.cut_wall_thickness_kind,

@@ -151,16 +151,28 @@ class Wing:
         # Build chordwise stations and enforce Patran min-spacing
         x_stations = self._build_x_stations(cfg.n_skin_points, cfg.point_spacing)
         rib_ys = np.asarray(cfg.rib_positions())
+        min_dx = 0.0
         if cfg.min_point_spacing is not None:
             min_chord = float(np.min([self.chord_at(y) for y in rib_ys]))
+            min_dx = cfg.min_point_spacing / min_chord
             x_stations = self._filter_min_spacing(
                 x_stations, min_chord, cfg.min_point_spacing
             )
+        if cfg.exact_structure_stations:
+            x_stations = self._insert_stations(x_stations, cfg.structure_xc(), min_dx)
         self._x_stations = x_stations
         self._n_skin_points = len(x_stations)
 
+        # Inner cuts as local profile-index pairs per rib
+        if cfg.inner_cuts_xc is not None:
+            cuts = {
+                i: [self._xc_to_local(xu, xl) for xu, xl in pairs]
+                for i, pairs in cfg.inner_cuts_xc_per_rib().items()
+            }
+        else:
+            cuts = cfg.inner_cuts_per_rib()
+
         # ID allocation (uses effective n_skin_points after filtering)
-        cuts = cfg.inner_cuts_per_rib()
         has_inner = (
             cfg.wall_thickness is not None or cfg.cut_wall_thickness is not None
         )
@@ -275,6 +287,38 @@ class Wing:
             else:
                 kept.append(x_stations[-1])
         return np.array(kept)
+
+    @staticmethod
+    def _insert_stations(
+        x_stations: np.ndarray, positions: list[float], min_dx: float
+    ) -> np.ndarray:
+        """Insert *positions* into *x_stations*, dropping interior stations
+        closer than *min_dx* to an inserted one (LE / TE are always kept)."""
+        pos = np.asarray(sorted(set(positions)), dtype=float)
+        if pos.size == 0:
+            return x_stations
+        tol = max(min_dx, 1e-9)
+        keep = [
+            x for i, x in enumerate(x_stations)
+            if i in (0, len(x_stations) - 1) or np.min(np.abs(pos - x)) >= tol
+        ]
+        return np.unique(np.concatenate([keep, pos]))
+
+    def _xc_to_local(self, x_upper: float, x_lower: float) -> tuple[int, int]:
+        """Local profile indices of the stations nearest to an x/c cut.
+
+        Upper station ``k`` is local index ``k``; lower station ``m`` is
+        local index ``2n - 2 - m`` (lower surface runs TE → LE).
+        """
+        xs = self._x_stations
+        n = len(xs)
+        k = int(np.argmin(np.abs(xs - x_upper)))
+        m = int(np.argmin(np.abs(xs - x_lower)))
+        if m == 0:
+            m = 1  # station 0 is the LE, shared with the upper surface
+        if m == n - 1:
+            return k, n - 1  # TE point is shared as well
+        return k, 2 * n - 2 - m
 
     # ------------------------------------------------------------------
     # JSON serialisation (delegates to WingConfig)
