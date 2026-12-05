@@ -1,11 +1,11 @@
 """Wing Profiler for Nastran/Patran FEA.
 
 Loads wing configurations from configs/wing_demos.json and produces plots and
-SES exports.  Run generate_configs.py first to create or update the JSON file.
+SES exports.  Run scripts/generate_configs.py first to create or update the JSON file.
 
 Usage::
 
-    python generate_configs.py   # create / refresh configs/wing_demos.json
+    python scripts/generate_configs.py   # create / refresh configs/wing_demos.json
     python main.py               # plot and export
 """
 import numpy as np

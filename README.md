@@ -28,16 +28,27 @@ Generates rib profiles, spar and stringer geometry, and exports to **Patran SES 
 ```
 Patran_Wing_Creation/
 ├── main.py                        # Usage examples (run directly)
+├── pyproject.toml                 # Package metadata and dependencies
+├── configs/
+│   └── wing_demos.json            # Demo wing definitions (Wing.from_demos)
 ├── perfilador/
 │   ├── airfoil.py                 # NACAAirfoil — geometry & section properties
 │   ├── rib.py                     # Rib — single cross-section
 │   ├── wing.py                    # Wing — full parametric wing
+│   ├── wing_config.py             # WingConfig — validated parameters
+│   ├── fea_props.py               # FEAProperties — materials / sections
 │   ├── geometry.py                # offset_polygon, hollow_rib_sections, …
 │   ├── plotting.py                # plot_3d_view, plot_side_view, plot_rib, …
 │   ├── id_manager.py              # IDManager, IDScheme, RibIDs
 │   └── exporters/
 │       ├── ses.py                 # save_ses — Patran session file
 │       └── bdf.py                 # save_bdf — Nastran BDF
+├── scripts/
+│   ├── generate_configs.py        # (Re)build configs/wing_demos.json
+│   ├── run_ses_in_patran.py       # Play a .ses.01 in a running Patran (GUI)
+│   └── generate_*_diagram.py      # Mesh proposal figures
+├── legacy/                        # Original monolithic script and prototypes
+└── tests/                         # pytest suite
 ```
 
 ---
@@ -50,11 +61,15 @@ Patran_Wing_Creation/
 | `scipy` | Spanwise interpolation (`interp1d`) and cross-section integrals |
 | `matplotlib` | Visualisation |
 | `shapely` | Polygon offset for hollow ribs |
+| `pyNastran` *(dev)* | Reading BDF files back in the test suite |
+| `pytest` *(dev)* | Test suite |
 
-Install with:
+Install (editable, with test dependencies):
 
 ```bash
-pip install numpy scipy matplotlib shapely
+pip install -e .[dev]
+# optional, only for scripts/run_ses_in_patran.py
+pip install -e .[patran-gui]
 ```
 
 ---
@@ -369,7 +384,9 @@ No extra dependencies — uses only Python's standard `json` and `pathlib`.
 ## Running the examples
 
 ```bash
-python main.py
+python scripts/generate_configs.py   # refresh configs/wing_demos.json
+python main.py                       # plots + SES/BDF exports
+python -m pytest                     # test suite
 ```
 
-`main.py` builds ten wing configurations (constant profile, variable profile, cosine spacing, hollow ribs, inner cuts, combined) and exports a `.ses.01` file for each.
+`main.py` loads the demo wings (constant profile, variable profile, cosine spacing, hollow ribs, inner cuts, combined) from `configs/wing_demos.json` and exports a `.ses.01` file for each, plus a BDF example.

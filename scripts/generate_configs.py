@@ -6,14 +6,19 @@ wing name.  Use ``Wing.from_demos(name)`` to load them.
 
 Usage::
 
-    python generate_configs.py
+    python scripts/generate_configs.py
 """
-import numpy as np
+import sys
 from pathlib import Path
 
-from perfilador import NACAAirfoil, Wing
+import numpy as np
 
-CONFIGS = Path("configs")
+# Allow running without ``pip install -e .``
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from perfilador import NACAAirfoil, Wing  # noqa: E402
+
+CONFIGS = Path(__file__).resolve().parents[1] / "configs"
 CONFIGS.mkdir(exist_ok=True)
 
 # ---------------------------------------------------------------------------
