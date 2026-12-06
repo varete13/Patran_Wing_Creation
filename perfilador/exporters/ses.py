@@ -276,7 +276,7 @@ def zone_entities(wing: Wing) -> list[tuple[str, dict]]:
     ``("Surface 1011", {"component": "rib", "rib": 0, "section": "LE", "sub": 0})``.
     Tags and indices match those of :func:`perfilador.fem.build_fe_model`.
     """
-    from ..fem.builder import _skin_segment_sections
+    from ..fem.builder import _skin_segment_sections, stringer_sections
 
     s = wing.id_scheme
     out: list[tuple[str, dict]] = []
@@ -290,9 +290,10 @@ def zone_entities(wing: Wing) -> list[tuple[str, dict]]:
                              "section": section, "sub": sub}))
     for bay, (r, r1) in enumerate(pairwise(wing.ribs)):
         y_mid = 0.5 * (r.span_position + r1.span_position)
-        for k, pt in enumerate(r.stringer_ids):
+        for k, (pt, sec) in enumerate(zip(r.stringer_ids, stringer_sections(r))):
             out.append((f"Line {pt - s.point_base + s.line_base}",
-                        {"component": "stringer", "bay": bay, "y": y_mid, "stringer": k}))
+                        {"component": "stringer", "bay": bay, "y": y_mid, "stringer": k,
+                         "section": sec}))
         for k in range(len(wing.spar_positions)):
             sid = s.surface_spar_base + r.ids.rib_index * s.surface_spar_stride + k
             out.append((f"Surface {sid}",

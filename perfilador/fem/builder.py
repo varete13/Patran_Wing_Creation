@@ -155,6 +155,19 @@ def _skin_segment_sections(rib: Rib) -> dict[tuple[int, int], str]:
     return out
 
 
+def stringer_sections(rib: Rib) -> list[str | None]:
+    """Section (LE / Box… / TE) of each stringer of *rib*, in
+    ``rib.stringer_ids`` order: the section of the skin segment that starts
+    at the stringer node."""
+    seg = _skin_segment_sections(rib)
+    n = len(rib.unique_profile()[0])
+    out = []
+    for sid in rib.stringer_ids:
+        j = sid - rib.ids.point_start
+        out.append(seg.get((j, (j + 1) % n)) or seg.get(((j - 1) % n, j)))
+    return out
+
+
 def _add_rib(draft: _Draft, rib: Rib, i: int, outer: list[int],
              n_layers: int, cuts: bool) -> None:
     """Concentric CQUAD4 rings for every face loop of rib *i*."""
@@ -220,6 +233,7 @@ def _add_bay(draft: _Draft, r: Rib, r1: Rib, bay: int,
     ns = len(r.spar_positions)
     n_upper = r.n_skin_points - 1
     seg_section = _skin_segment_sections(r)
+    str_section = stringer_sections(r)
     n_unique = len(px0)
 
     for d, (row_a, row_b) in enumerate(zip(rows, rows[1:])):
@@ -242,7 +256,8 @@ def _add_bay(draft: _Draft, r: Rib, r1: Rib, bay: int,
         for k, (ja, jb) in enumerate(zip(str_rows[d], str_rows[d + 1])):
             draft.element("CBAR", PID_STR, [row_a[ja], row_b[jb]], "stringer",
                           orientation=(1.0, 0.0, 0.0),
-                          bay=bay, y=y_mid, stringer=k, span_div=d)
+                          bay=bay, y=y_mid, stringer=k,
+                          section=str_section[k], span_div=d)
 
 
 def build_fe_model(
