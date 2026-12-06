@@ -41,28 +41,40 @@ semi-span, ~350 m² for both wings) as an airliner of that size:
   flaps-extended manoeuvre limit **n = 2.0** (CS 25.345);
 * elliptic lift, triangular chordwise, 65 % upper / 35 % lower skin;
   inertia relief of the structure only (no fuel / engine: conservative);
+* realistic stringering on top of the demo geometry: 18 Z-stringers per
+  cover, only inside the wing box, exactly on profile nodes
+  (`exact_structure_stations`); every other stringer runs out where the
+  pitch drops below 12 cm (y ≈ 19.4 m);
 * quick fully-stressed pre-design for the n = 2.5 manoeuvre through
-  [property zones](zones.md) by `y`: box covers 28 → 4 mm, box stringers,
-  spar webs 11 → 4 mm, LE/TE skins 3 → 2 mm, ribs 5 → 3 mm (7075-T6 /
-  2024-T3).
+  [property zones](zones.md) by `y`: box covers 28 → 4 mm, Z-stringers
+  26.5 → 2 cm², spar webs 11 → 4 mm, LE/TE skins 3 → 2 mm, ribs 5 → 3 mm
+  (7075-T6 / 2024-T3).
+
+```bash
+python scripts/plot_takeoff_sizing.py out_takeoff   # true-scale sizing drawings
+```
+
+![Sections at true scale](../img/takeoff_sizing_sections.png)
+
+![Sizing along the span](../img/takeoff_sizing_planform.png)
 
 ```bash
 MYSTRAN_EXE=/path/to/mystran python scripts/takeoff_sol101.py --plots --out out_takeoff
 ```
 
-Results with MYSTRAN 19.0 (2 246 grids, 2 856 elements, ≈ 10 s):
+Results with MYSTRAN 19.0 (4 412 grids, 5 704 elements, ≈ 20 s):
 
 | | n = 1.2 | n = 2.0 |
 |---|---|---|
-| Equilibrium error (reactions vs. applied) | 3·10⁻⁷ | 2·10⁻⁷ |
-| Root moment: reactions / analytic | 18.01 / 18.03 MN·m | 30.02 / 30.06 MN·m |
-| Tip deflection | 3.0 m (8.6 % span) | 5.0 m (14.3 % span) |
-| Skin von Mises, max / 95th pct | 174 / 139 MPa | 290 / 232 MPa |
-| Spar webs / ribs, max von Mises | 78 / 59 MPa | 131 / 98 MPa |
-| Stringer axial (upper / lower) | −132 / +176 MPa | −221 / +294 MPa |
+| Equilibrium error (reactions vs. applied) | 5·10⁻⁷ | 5·10⁻⁷ |
+| Root moment: reactions / analytic | 18.00 / 18.02 MN·m | 29.99 / 30.03 MN·m |
+| Tip deflection | 3.0 m (8.5 % span) | 5.0 m (14.2 % span) |
+| Skin von Mises, max / 95th pct | 175 / 133 MPa | 292 / 222 MPa |
+| Spar webs / ribs, max von Mises | 80 / 62 MPa | 133 / 103 MPa |
+| Stringer axial (upper / lower) | −133 / +138 MPa | −221 / +231 MPa |
 
-Structural mass 16.6 t per half wing (≈ 14 % of MTOW for the pair, on the
-heavy side: no fuel relief and a coarse 4-stringer cover).  All stresses stay
+Structural mass 16.9 t per half wing (≈ 15 % of MTOW for the pair, on the
+heavy side: no fuel relief, LE/TE skins counted as structure).  All stresses stay
 below the 7075-T6 yield (503 MPa).
 
 ![Deformed shape at true scale](../img/takeoff_fig1_deformed_3d.png)
@@ -87,3 +99,5 @@ box skin is longer, so the neutral axis moves up.
   landing-gear masses, no flap / slat loads.
 * The LE / TE skins carry bending strain (they are continuous with the box);
   in a real wing they are partly non-structural fairings.
+* Stringers are CBARs on the skin nodes (no eccentricity offset); run-out
+  stringers keep a negligible area instead of being removed.

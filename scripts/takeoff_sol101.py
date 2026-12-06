@@ -18,6 +18,11 @@ elliptic-lift bending moment at 300 MPa (70 % skin / 30 % stringers), spar
 webs from the shear at 150 MPa, minimum gauges elsewhere.  The thicknesses
 are applied per bay / rib through property zones selected by ``y``.
 
+Stringering is made realistic on top of the demo geometry: 18 Z-stringers
+per cover, only inside the wing box, placed exactly on profile nodes
+(``exact_structure_stations``); every other stringer runs out where the
+pitch would drop below 12 cm.
+
 Usage::
 
     python scripts/takeoff_sol101.py [--out DIR] [--solver mystran|nastran] [--exe PATH]
@@ -61,14 +66,52 @@ N_DESIGN = 2.5            # sizing manoeuvre (CS 25.337)
 SIGMA_COVER = 300e6       # Pa, box-cover allowable at N_DESIGN
 TAU_WEB = 150e6           # Pa, spar-web shear allowable at N_DESIGN
 SKIN_SHARE = 0.7          # cover area in the skin (rest in the stringers)
-MIN_SKIN, MIN_WEB, MIN_STR_A = 0.004, 0.004, 3.0e-4
+MIN_SKIN, MIN_WEB, MIN_STR_A = 0.004, 0.004, 2.0e-4
 LE_TE_SKIN = (0.003, 0.002)   # m, root → tip
 RIB_T = (0.005, 0.003)        # m, root → tip (tip rib: root value)
+
+# Stringers: only in the wing box (slats / flaps carry none), evenly pitched;
+# every other one runs out where the pitch would drop below RUNOUT_PITCH.
+STRINGERS_PER_COVER = 18
+RUNOUT_PITCH = 0.12           # m
+RUNOUT_AREA = 1.0e-6          # m², area left on a run-out stringer (≈ none)
 
 
 def _lerp(pair, y, span):
     a, b = pair
     return a + (b - a) * y / span
+
+
+def z_stringer(area: float) -> dict:
+    """Z-stringer of cross-section *area* with realistic proportions.
+
+    Height ``h = 2.5·√A``, flanges ``b = 0.45·h``, constant thickness
+    ``t = A / (h + 2b)``.  Returns the geometry and the CBAR properties
+    with the orientation vector along the chord (element y = chordwise):
+    ``I2`` is the out-of-skin-plane bending inertia, ``I1`` the in-plane one.
+    """
+    h = 2.5 * np.sqrt(area)
+    b = 0.45 * h
+    t = area / (h + 2 * b)
+    # about the centroid axis parallel to the skin (Z is point-symmetric)
+    i_out = t * h**3 / 12 + 2 * (b * t**3 / 12 + b * t * (h / 2 - t / 2) ** 2)
+    # about the axis normal to the skin
+    i_in = h * t**3 / 12 + 2 * (t * b**3 / 12 + b * t * (b / 2) ** 2)
+    j = (h + 2 * b) * t**3 / 3
+    return {"h": h, "b": b, "t": t, "A": area, "I1": i_in, "I2": i_out, "J": j}
+
+
+def stringer_layout(spar_positions) -> list[float]:
+    xf, xr = spar_positions[0], spar_positions[-1]
+    n = STRINGERS_PER_COVER
+    return [xf + (xr - xf) * (i + 1) / (n + 1) for i in range(n)]
+
+
+def runout_stringers(n: int) -> list[int]:
+    """Stringer tags of the run-out positions (odd position index), upper
+    tags ``i`` and lower tags ``2n − 1 − i``."""
+    odd = [i for i in range(n) if i % 2 == 1]
+    return odd + [2 * n - 1 - i for i in odd]
 
 
 def design_loads(span: float, total_lift: float, s: np.ndarray):
@@ -97,29 +140,33 @@ def sizing_zones(wing: Wing) -> list[dict]:
     mids = np.array([0.5 * (a + b) for a, b in zip(ys, ys[1:])])
     # Size each bay for its inboard end (most loaded section of the bay)
     V, M = design_loads(span, N_DESIGN * MTOW * G0 / 2.0, np.array(ys[:-1]))
-    xf, xr = wing.spar_positions[0], wing.spar_positions[-1]
-    n_str_box = sum(1 for x in wing.stringer_positions if xf < x < xr)
+    n_str = STRINGERS_PER_COVER
+    runout = runout_stringers(n_str)
     zones = []
     for k, (y0, y1) in enumerate(zip(ys, ys[1:])):
         sel = {"y": {"min": y0, "max": y1}}
         width, lever, h_spar = _box_geometry(wing, y0)
+        ro = width / (n_str + 1) < RUNOUT_PITCH
+        n_active = n_str - (len(runout) // 2 if ro else 0)
         t_eq = M[k] / (lever * width * SIGMA_COVER)
         t_skin = max(SKIN_SHARE * t_eq, MIN_SKIN)
-        a_str = max((1 - SKIN_SHARE) * t_eq * width / max(n_str_box, 1), MIN_STR_A)
+        a_str = max((1 - SKIN_SHARE) * t_eq * width / n_active, MIN_STR_A)
         t_web = max(V[k] / (2 * h_spar * TAU_WEB), MIN_WEB)
+        zs = z_stringer(a_str)
         zones += [
             {"name": f"skin_b{k}", "component": "skin", "where": sel,
              "t": _lerp(LE_TE_SKIN, mids[k], span)},
             {"name": f"box_b{k}", "component": "skin",
              "where": {**sel, "section": "Box"}, "t": round(t_skin, 5)},
             {"name": f"spar_b{k}", "component": "spar", "where": sel, "t": round(t_web, 5)},
+            {"name": f"str_b{k}", "component": "stringer", "where": sel,
+             **{p: zs[p] for p in ("A", "I1", "I2", "J")}},
         ]
-        # Stiffener-like section: I ≈ A·h²/12 with h ≈ 4·sqrt(A)
-        h = 4.0 * np.sqrt(a_str)
-        zones.append({"name": f"str_b{k}", "component": "stringer",
-                      "where": {**sel, "section": "Box"},
-                      "A": a_str, "I1": a_str * h**2 / 12, "I2": a_str * h**2 / 48,
-                      "J": a_str * h**2 / 100})
+        if ro:
+            zr = z_stringer(RUNOUT_AREA)
+            zones.append({"name": f"runout_b{k}", "component": "stringer",
+                          "where": {**sel, "stringer": runout},
+                          **{p: zr[p] for p in ("A", "I1", "I2", "J")}})
     for i, y in enumerate(ys):
         t = RIB_T[0] if i == len(ys) - 1 else _lerp(RIB_T, y, span)
         zones.append({"name": f"rib_{i}", "component": "rib", "where": {"rib": i}, "t": t})
@@ -129,15 +176,23 @@ def sizing_zones(wing: Wing) -> list[dict]:
 def build_wing() -> Wing:
     demos = json.loads((ROOT / "configs" / "wing_demos.json").read_text())
     base = Wing.from_dict(demos["wing_const"])
+    # Realistic stringering: box-only stringers exactly on profile nodes
+    cfg = dataclasses.replace(
+        base.config,
+        stringer_positions=stringer_layout(base.config.spar_positions),
+        exact_structure_stations=True,
+    )
+    base = Wing(cfg)
+    zmin = z_stringer(MIN_STR_A)
     fea = FEAProperties(
         rib=MatProps(t=RIB_T[0], **AL2024),
         spar=MatProps(t=MIN_WEB, **AL7075),
         skin=MatProps(t=LE_TE_SKIN[0], **AL7075),
         stringer=MatProps(**AL7075),
-        stringer_bar=BarProps(A=MIN_STR_A, I1=1e-7, I2=1e-7, J=1e-8),
+        stringer_bar=BarProps(**{p: zmin[p] for p in ("A", "I1", "I2", "J")}),
     )
     fea = dataclasses.replace(fea, zones=sizing_zones(base))
-    return Wing(dataclasses.replace(base.config, fea_properties=fea))
+    return Wing(dataclasses.replace(cfg, fea_properties=fea))
 
 
 def make_analysis() -> StaticAnalysis:
@@ -405,7 +460,7 @@ def plot_results(wing, model, analysis, results, out: Path) -> list[Path]:
         ax.set_xlabel("bay (root → tip)")
         _style(ax)
     axes[0].set_ylabel("peak von Mises [MPa]")
-    axes[0].legend(frameon=False, fontsize=9, loc="center left")
+    axes[0].legend(frameon=False, fontsize=9, loc="lower left")
     fig.tight_layout()
     f = out / "fig4_peak_stress_per_bay.png"
     fig.savefig(f, dpi=150, bbox_inches="tight")
