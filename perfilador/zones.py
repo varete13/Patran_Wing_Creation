@@ -24,7 +24,7 @@ Allowed tags per component (they all exist in both the SES and the BDF):
 rib        ``rib``, ``y``, ``section``, ``sub``
 spar       ``bay``, ``y``, ``spar``
 skin       ``bay``, ``y``, ``segment``, ``surface``, ``section``
-stringer   ``bay``, ``y``, ``stringer``
+stringer   ``bay``, ``y``, ``stringer``, ``section``
 =========  ==============================================
 
 ``y`` is the spanwise position in metres: the rib station for ribs and the
@@ -52,7 +52,7 @@ ZONE_TAGS: dict[str, frozenset[str]] = {
     "rib":      frozenset({"rib", "y", "section", "sub"}),
     "spar":     frozenset({"bay", "y", "spar"}),
     "skin":     frozenset({"bay", "y", "segment", "surface", "section"}),
-    "stringer": frozenset({"bay", "y", "stringer"}),
+    "stringer": frozenset({"bay", "y", "stringer", "section"}),
 }
 _MATERIAL_FIELDS = ("E", "nu", "rho")
 _SHELL_FIELDS = ("t",)

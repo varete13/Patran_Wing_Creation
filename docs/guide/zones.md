@@ -31,7 +31,7 @@ of) or `{"min": …, "max": …}` (inclusive, either bound optional).
 | `rib` | `rib`, `y`, `section`, `sub` | `t`, `E`, `nu`, `rho` |
 | `spar` | `bay`, `y`, `spar` | `t`, `E`, `nu`, `rho` |
 | `skin` | `bay`, `y`, `segment`, `surface`, `section` | `t`, `E`, `nu`, `rho` |
-| `stringer` | `bay`, `y`, `stringer` | `A`, `I1`, `I2`, `J`, `E`, `nu`, `rho` |
+| `stringer` | `bay`, `y`, `stringer`, `section` | `A`, `I1`, `I2`, `J`, `E`, `nu`, `rho` |
 
 ### Spanwise position (`y`)
 

@@ -264,3 +264,18 @@ class TestSpanwiseSelector:
     def test_selector_on_model(self):
         model = build_fe_model(_wing_y([]))
         assert {e.tags["bay"] for e in model.select(component="skin", y={"min": 5.0})} == {3, 4}
+
+
+def test_stringer_section_tag_and_zone():
+    """Stringers carry the section they sit in (spars at 0.2 / 0.65)."""
+    w = _wing([{"name": "box_str", "component": "stringer",
+                "where": {"section": "Box"}, "A": 5e-4}])
+    model = build_fe_model(w)
+    bars = model.select(component="stringer")
+    assert {e.tags["section"] for e in bars} == {"Box"}  # 0.35 and 0.5 are in the box
+    assert all(e.tags.get("zone") == "box_str" for e in bars)
+
+    w2 = Wing(**{**BASE, "stringer_positions": [0.1, 0.4, 0.8]})
+    secs = {e.tags["stringer"]: e.tags["section"]
+            for e in build_fe_model(w2, FEAProperties()).select(component="stringer")}
+    assert sorted(set(secs.values())) == ["Box", "LE", "TE"]
