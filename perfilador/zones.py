@@ -8,6 +8,7 @@ and overrides some of that group's properties::
     PropertyZone("skin_root", "skin", where={"bay": {"max": 2}}, t=0.005)
     PropertyZone("box_ribs", "rib", where={"section": "Box"}, t=0.004, E=72e9)
     PropertyZone("str_top", "stringer", where={"stringer": [0, 1]}, A=2e-4)
+    PropertyZone("skin_inboard", "skin", where={"y": {"max": 3.0}}, t=0.006)
 
 Selectors (``where``)
 ---------------------
@@ -19,12 +20,18 @@ Each key is a tag; the value can be
 
 Allowed tags per component (they all exist in both the SES and the BDF):
 
-=========  ========================================
-rib        ``rib``, ``section``, ``sub``
-spar       ``bay``, ``spar``
-skin       ``bay``, ``segment``, ``surface``, ``section``
-stringer   ``bay``, ``stringer``
-=========  ========================================
+=========  ==============================================
+rib        ``rib``, ``y``, ``section``, ``sub``
+spar       ``bay``, ``y``, ``spar``
+skin       ``bay``, ``y``, ``segment``, ``surface``, ``section``
+stringer   ``bay``, ``y``, ``stringer``
+=========  ==============================================
+
+``y`` is the spanwise position in metres: the rib station for ribs and the
+**mid-span of the bay** for spars, skin and stringers.  Using the bay
+mid-point means contiguous ranges (``{"max": 3}`` / ``{"min": 3}``) split
+the wing without gaps or overlaps; a bay belongs to the side its centre
+falls on.
 
 Mesh-only tags (``layer``, ``span_div``) are not allowed: they depend on the
 meshing options, not on the wing definition.
@@ -42,10 +49,10 @@ from dataclasses import asdict, dataclass, field
 from typing import Any
 
 ZONE_TAGS: dict[str, frozenset[str]] = {
-    "rib":      frozenset({"rib", "section", "sub"}),
-    "spar":     frozenset({"bay", "spar"}),
-    "skin":     frozenset({"bay", "segment", "surface", "section"}),
-    "stringer": frozenset({"bay", "stringer"}),
+    "rib":      frozenset({"rib", "y", "section", "sub"}),
+    "spar":     frozenset({"bay", "y", "spar"}),
+    "skin":     frozenset({"bay", "y", "segment", "surface", "section"}),
+    "stringer": frozenset({"bay", "y", "stringer"}),
 }
 _MATERIAL_FIELDS = ("E", "nu", "rho")
 _SHELL_FIELDS = ("t",)

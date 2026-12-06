@@ -286,20 +286,23 @@ def zone_entities(wing: Wing) -> list[tuple[str, dict]]:
             for sub in range(len(loops)):
                 k += 1
                 out.append((f"Surface {rib.ids.surface_base + k}",
-                            {"component": "rib", "rib": i, "section": section, "sub": sub}))
-    for bay, (r, _) in enumerate(pairwise(wing.ribs)):
+                            {"component": "rib", "rib": i, "y": rib.span_position,
+                             "section": section, "sub": sub}))
+    for bay, (r, r1) in enumerate(pairwise(wing.ribs)):
+        y_mid = 0.5 * (r.span_position + r1.span_position)
         for k, pt in enumerate(r.stringer_ids):
             out.append((f"Line {pt - s.point_base + s.line_base}",
-                        {"component": "stringer", "bay": bay, "stringer": k}))
+                        {"component": "stringer", "bay": bay, "y": y_mid, "stringer": k}))
         for k in range(len(wing.spar_positions)):
             sid = s.surface_spar_base + r.ids.rib_index * s.surface_spar_stride + k
-            out.append((f"Surface {sid}", {"component": "spar", "bay": bay, "spar": k}))
+            out.append((f"Surface {sid}",
+                        {"component": "spar", "bay": bay, "y": y_mid, "spar": k}))
         seg_section = _skin_segment_sections(r)
         n_unique = 2 * r.n_skin_points - 2
         for j in range(n_unique):
             sid = s.surface_skin_base + r.ids.rib_index * s.surface_skin_stride + j
             out.append((f"Surface {sid}", {
-                "component": "skin", "bay": bay, "segment": j,
+                "component": "skin", "bay": bay, "y": y_mid, "segment": j,
                 "surface": "upper" if j < r.n_skin_points - 1 else "lower",
                 "section": seg_section.get((j, (j + 1) % n_unique)),
             }))

@@ -187,7 +187,7 @@ def _add_rib(draft: _Draft, rib: Rib, i: int, outer: list[int],
                 for j in range(n):
                     j1 = (j + 1) % n
                     draft.element("CQUAD4", PID_RIB, [r0[j], r0[j1], r1[j1], r1[j]],
-                                  "rib", rib=i, section=section, sub=sub, layer=k)
+                                  "rib", rib=i, y=z, section=section, sub=sub, layer=k)
 
 
 def _add_bay(draft: _Draft, r: Rib, r1: Rib, bay: int,
@@ -196,6 +196,7 @@ def _add_bay(draft: _Draft, r: Rib, r1: Rib, bay: int,
     px0, py0 = r.unique_profile()
     px1, py1 = r1.unique_profile()
     z0, z1 = r.span_position, r1.span_position
+    y_mid = 0.5 * (z0 + z1)  # bay-level spanwise tag (same in the SES)
 
     rows = [outer0]
     for k in range(1, n_div):
@@ -228,20 +229,20 @@ def _add_bay(draft: _Draft, r: Rib, r1: Rib, bay: int,
             lo = 2 * ns - 1 - k
             draft.element("CQUAD4", PID_SPAR,
                           [row_a[sa[k]], row_b[sb[k]], row_b[sb[lo]], row_a[sa[lo]]],
-                          "spar", bay=bay, spar=k, span_div=d)
+                          "spar", bay=bay, y=y_mid, spar=k, span_div=d)
         # Skin panels around the whole profile
         for j in range(n_unique):
             j1 = (j + 1) % n_unique
             draft.element("CQUAD4", PID_SKIN,
                           [row_a[j], row_a[j1], row_b[j1], row_b[j]],
-                          "skin", bay=bay, span_div=d, segment=j,
+                          "skin", bay=bay, y=y_mid, span_div=d, segment=j,
                           surface="upper" if j < n_upper else "lower",
                           section=seg_section.get((j, j1)))
         # Stringers
         for k, (ja, jb) in enumerate(zip(str_rows[d], str_rows[d + 1])):
             draft.element("CBAR", PID_STR, [row_a[ja], row_b[jb]], "stringer",
                           orientation=(1.0, 0.0, 0.0),
-                          bay=bay, stringer=k, span_div=d)
+                          bay=bay, y=y_mid, stringer=k, span_div=d)
 
 
 def build_fe_model(
