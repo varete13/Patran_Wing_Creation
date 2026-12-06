@@ -36,6 +36,7 @@ nav:
       - Hollow ribs & inner cuts: guide/ribs.md
       - Exports (SES / BDF): guide/exports.md
       - Property zones: guide/zones.md
+      - Static analysis (SOL 101): guide/analysis.md
       - Nastran ID scheme: guide/ids.md
       - JSON & logging: guide/serialisation.md
   - Architecture: architecture.md
